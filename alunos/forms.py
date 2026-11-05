@@ -22,6 +22,17 @@ class AlunoForm(BootstrapFormMixin, forms.ModelForm):
             "observacoes_cuidado": forms.Textarea(attrs={"rows": 3}),
         }
 
+    def clean_foto(self):
+        """Valida que é imagem de verdade, reduz e remove metadados (localização GPS das fotos de celular)."""
+        from django.core.files.uploadedfile import UploadedFile
+
+        from divulgacao import imagens
+
+        foto = self.cleaned_data.get("foto")
+        if isinstance(foto, UploadedFile):
+            return imagens.processar(foto, lado_maximo=800)
+        return foto
+
     def clean_data_nascimento(self):
         nasc = self.cleaned_data["data_nascimento"]
         if nasc > date.today():

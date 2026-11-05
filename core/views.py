@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.static import serve
 
-from . import tutorial
+from . import seguranca, tutorial
 from .models import TutorialVisto
 
 
@@ -42,6 +42,22 @@ class EscolaLoginView(LoginView):
 
     template_name = "login.html"
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        usuario = request.POST.get("username", "")
+        if seguranca.bloqueado(usuario):
+            form = self.get_form()
+            form.add_error(None, "Muitas tentativas.")
+            return self.render_to_response(self.get_context_data(form=form, bloqueado=True), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        seguranca.registrar_falha(self.request.POST.get("username", ""))
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        seguranca.limpar(form.get_user().get_username())
+        return super().form_valid(form)
 
     def get_success_url(self):
         """Primeiro acesso: leva ao tutorial de boas-vindas (se o login não veio de um link específico)."""

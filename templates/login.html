@@ -21,7 +21,11 @@
 
       <form method="post" novalidate>
         {% csrf_token %}
-        {% if form.non_field_errors %}
+        {% if bloqueado %}
+          <div class="alert alert-warning" role="alert">
+            Muitas tentativas seguidas. Por segurança, espere 15 minutos e tente de novo, ou use “Esqueci minha senha”.
+          </div>
+        {% elif form.non_field_errors %}
           <div class="alert alert-danger" role="alert">
             Usuário ou senha incorretos. Confira os dados e tente de novo.
           </div>

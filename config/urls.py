@@ -1,10 +1,16 @@
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import RedirectView
 
 from core.views import midia
 from pre_matriculas.views import formulario_publico
 
+# O Django admin só aceita administradores, e o login dele passa pela tela de entrada da escola
+# (que limita tentativas de senha).
+admin.site.has_permission = lambda request: request.user.is_active and request.user.is_superuser
+
 urlpatterns = [
+    path("admin/login/", RedirectView.as_view(pattern_name="login", query_string=True)),
     path("admin/", admin.site.urls),
     path("alunos/", include("alunos.urls")),
     path("matriculas/", include("matriculas.urls")),
