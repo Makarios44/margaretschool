@@ -30,6 +30,11 @@ class CabecalhosMiddleware:
 
 
 # ---- limite de tentativas de login ----
+# Se o cache falhar (tabela ausente, banco indisponível), o login continua funcionando sem o limite
+# em vez de derrubar a página: indisponibilidade do contador não pode trancar a escola fora.
+import logging
+
+log = logging.getLogger(__name__)
 MAX_FALHAS = 5
 JANELA = 15 * 60
 
@@ -39,17 +44,27 @@ def _chave(usuario):
 
 
 def bloqueado(usuario):
-    return cache.get(_chave(usuario), 0) >= MAX_FALHAS
+    try:
+        return cache.get(_chave(usuario), 0) >= MAX_FALHAS
+    except Exception:
+        log.exception("Cache indisponível ao checar o limite de login")
+        return False
 
 
 def registrar_falha(usuario):
     chave = _chave(usuario)
-    cache.add(chave, 0, JANELA)
     try:
-        cache.incr(chave)
-    except ValueError:
-        cache.set(chave, 1, JANELA)
+        cache.add(chave, 0, JANELA)
+        try:
+            cache.incr(chave)
+        except ValueError:
+            cache.set(chave, 1, JANELA)
+    except Exception:
+        log.exception("Cache indisponível ao registrar falha de login")
 
 
 def limpar(usuario):
-    cache.delete(_chave(usuario))
+    try:
+        cache.delete(_chave(usuario))
+    except Exception:
+        log.exception("Cache indisponível ao limpar contador de login")

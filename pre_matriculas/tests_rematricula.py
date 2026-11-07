@@ -152,7 +152,7 @@ class PortalDaFamiliaDesligadoTests(TestCase):
     def test_home_e_menu_sem_portal_da_familia(self):
         r = self.client.get(reverse("home"))
         self.assertNotContains(r, "Portal da família")
-        self.assertNotContains(r, ">Entrar<")
+        self.assertContains(r, reverse("login"))  # a equipe precisa de um botão para entrar
         self.assertContains(r, "Acesso da equipe")
 
     def test_familia_nao_consegue_entrar_mas_equipe_sim(self):

@@ -79,3 +79,24 @@ class FotoAlunoTests(TestCase):
         self.assertFalse(saida.getexif().get(0x8825))
         ruim = AlunoForm(base, {"foto": SimpleUploadedFile("x.jpg", b"<html>nao sou imagem</html>", "image/jpeg")})
         self.assertFalse(ruim.is_valid())
+
+
+class CacheIndisponivelTests(TestCase):
+    """Se a tabela do cache faltar em produção, o login e o pedido de senha não podem dar erro 500."""
+
+    def test_login_funciona_sem_cache(self):
+        from unittest import mock
+
+        User.objects.create_user("ana", "a@x.com", "SenhaCerta#123", is_staff=True)
+        with mock.patch("django.core.cache.cache.get", side_effect=Exception("sem tabela")), \
+                mock.patch("django.core.cache.cache.add", side_effect=Exception("sem tabela")), \
+                mock.patch("django.core.cache.cache.delete", side_effect=Exception("sem tabela")):
+            errada = self.client.post(reverse("login"), {"username": "ana", "password": "x"})
+            certa = self.client.post(reverse("login"), {"username": "ana", "password": "SenhaCerta#123"})
+        self.assertEqual(errada.status_code, 200)
+        self.assertEqual(certa.status_code, 302)
+
+    def test_migracao_cria_a_tabela_do_cache(self):
+        from django.db import connection
+
+        self.assertIn("cache_tabela", connection.introspection.table_names())

@@ -15,7 +15,10 @@ class PedidoDeSenhaForm(PasswordResetForm):
     def save(self, request=None, **kwargs):
         email = self.cleaned_data["email"].strip().lower()
         chave = f"senha-pedido:{email}"
-        if not cache.add(chave, 1, INTERVALO_SEGUNDOS):
-            return
+        try:
+            if not cache.add(chave, 1, INTERVALO_SEGUNDOS):
+                return
+        except Exception:  # sem cache o pedido segue, só sem o limite por minuto
+            pass
         for usuario in self.get_users(email):
             enviar_link_senha(request, usuario)
