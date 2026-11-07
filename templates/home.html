@@ -55,8 +55,7 @@
         <div class="d-flex flex-wrap gap-3">
           {% if contato.whatsapp %}<a class="btn btn-primary btn-lg" href="{{ contato.whatsapp }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Falar com a escola</a>{% endif %}
           <a class="btn btn-warning btn-lg" href="#titulo-contato">Informações sobre matrículas</a>
-          {% if user.is_authenticated %}<a class="btn btn-outline-primary btn-lg" href="{% url 'dashboard' %}">Abrir meu painel</a>
-          {% else %}<a class="btn btn-outline-primary btn-lg" href="{% url 'login' %}">Portal da família</a>{% endif %}
+          {% if user.is_authenticated %}<a class="btn btn-outline-primary btn-lg" href="{% url 'dashboard' %}">Abrir meu painel</a>{% endif %}
         </div>
       </div>
       {% if not apresentacao_compacta %}

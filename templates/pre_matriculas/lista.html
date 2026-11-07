@@ -20,7 +20,7 @@
       <tbody>
       {% for item in page_obj %}
         <tr>
-          <td><a class="aluno-link" href="{% url 'pre_matricula_analisar' item.pk %}">{{ item.nome_crianca }}</a></td>
+          <td><a class="aluno-link" href="{% url 'pre_matricula_analisar' item.pk %}">{{ item.nome_crianca }}</a>{% if item.link.e_rematricula %}<br><small class="text-secondary">Rematrícula</small>{% endif %}</td>
           <td>{{ item.nome_responsavel }}<br><small class="text-secondary">{{ item.telefone }}</small></td>
           <td>{{ item.link.ano_letivo.ano }}</td>
           <td>{{ item.enviada_em|date:"d/m/Y H:i" }}</td>

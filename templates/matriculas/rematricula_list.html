@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Rematrículas | Margaret School{% endblock %}
 {% block content %}
 <section class="container py-4">
@@ -26,13 +27,20 @@
     <p>Alunos <strong>ativos em {{ anterior }}</strong> que ainda não têm matrícula em <strong>{{ destino }}</strong>:
       <strong>{{ candidatos|length }}</strong> pendente{{ candidatos|length|pluralize }}{% if ja_feitas %} · {{ ja_feitas }} já rematriculado{{ ja_feitas|pluralize }}{% endif %}.</p>
     {% if candidatos %}
+    <form method="post" action="{% url 'pre_matricula_links_rematricula' %}">{% csrf_token %}
+    <input type="hidden" name="ano_letivo" value="{{ destino.pk }}">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      <button class="btn btn-primary" type="submit"><i class="bi bi-link-45deg" aria-hidden="true"></i> Gerar link de rematrícula para os marcados</button>
+      <span class="form-text m-0">Cada família recebe um link próprio, por WhatsApp, e faz a rematrícula do celular. Você só aprova depois.</span>
+    </div>
     <div class="table-responsive">
       <table class="table table-ms align-middle">
-        <thead><tr><th>Aluno</th><th>Turma em {{ anterior }}</th><th class="text-end">Mensalidade</th><th><span class="visually-hidden">Ação</span></th></tr></thead>
+        <thead><tr><th style="width:2.5rem"><input class="form-check-input" type="checkbox" id="marcar-todos" aria-label="Marcar todos"></th><th>Aluno</th><th>Turma em {{ anterior }}</th><th class="text-end">Mensalidade</th><th><span class="visually-hidden">Ação</span></th></tr></thead>
         <tbody>
         {% for a in candidatos %}
           {% with ant=a.mat_anterior.0 %}
           <tr>
+            <td><input class="form-check-input marcar-aluno" type="checkbox" name="alunos" value="{{ a.pk }}" aria-label="Marcar {{ a.nome }}"></td>
             <td><a class="aluno-link" href="{% url 'aluno_detail' a.pk %}">{{ a.nome }}</a></td>
             <td>{{ ant.turma.nome }} · {{ ant.get_turno_display }}</td>
             <td class="text-end">R$ {{ ant.mensalidade|floatformat:"2g" }}</td>
@@ -43,6 +51,8 @@
         </tbody>
       </table>
     </div>
+    </form>
+    <script src="{% static 'js/marcar-todos.js' %}"></script>
     {% else %}
       <div class="empty">Nenhuma rematrícula pendente. Tudo em dia!</div>
     {% endif %}

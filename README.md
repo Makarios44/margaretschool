@@ -304,3 +304,10 @@ Para restaurar: `pg_restore --clean --no-owner --dbname "$DATABASE_URL" margaret
 - **Convite por e-mail**: em Administração → Usuários → Novo usuário, marque “Enviar convite por e-mail”; a pessoa cria a própria senha. Na lista, “Enviar link de senha” reenvia o link.
 - **Administração → E-mail** mostra se o envio está configurado e manda um e-mail de teste (também: `python manage.py enviar_email_teste destino@exemplo.com`).
 - Configuração (variáveis de ambiente): `RESEND_API_KEY` + `DEFAULT_FROM_EMAIL` (recomendado na Railway, pois a Railway bloqueia SMTP fora do plano Pro), ou `EMAIL_HOST`/`EMAIL_PORT`/`EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD`. Sem nada configurado, os e-mails só aparecem no log. O domínio do remetente precisa estar verificado no provedor (Resend).
+
+## Rematrícula por link e avisos à equipe
+
+- **Rematrícula por link:** em Matrículas → Rematrículas, marque os alunos e clique em “Gerar link de rematrícula”. Cada família recebe um link próprio (WhatsApp ou copiar), válido por 14 dias e de uso único. O formulário já vem com os dados atuais (o nome e o nascimento da criança não mudam); a família confere, atualiza e envia.
+- **Aprovação:** a secretaria abre a solicitação (aviso “Rematrícula”), define turma e valores e aprova. O sistema cria a matrícula do tipo rematrícula e atualiza o cadastro do aluno e do responsável com o que a família enviou.
+- **Avisos:** toda solicitação (matrícula nova ou rematrícula) gera (1) selo vermelho no menu “Pré-matrículas” e um aviso na tela da equipe logada, atualizado a cada minuto sem recarregar, e (2) e-mail para todos os administradores ativos que tenham e-mail cadastrado (precisa do e-mail configurado — veja a seção anterior).
+- **Portal da família desligado:** a home e o menu não mostram mais “Portal da família”/“Entrar” (há só “Acesso da equipe” no rodapé) e contas sem acesso de equipe não conseguem entrar. Para religar: variável `DJANGO_PORTAL_FAMILIA=1`.

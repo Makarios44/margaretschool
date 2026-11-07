@@ -41,7 +41,7 @@
             <a class="btn btn-link nav-link-plain" href="{% url 'aluno_list' %}">Alunos</a>
             <a class="btn btn-link nav-link-plain" href="{% url 'matricula_list' %}">Matrículas</a>
             <a class="btn btn-link nav-link-plain" href="{% url 'frequencia' %}">Frequência</a>
-            <a class="btn btn-link nav-link-plain" href="{% url 'pre_matricula_lista' %}">Pré-matrículas</a>
+            <a class="btn btn-link nav-link-plain" href="{% url 'pre_matricula_lista' %}">Pré-matrículas{% if pre_novas %} <span class="badge rounded-pill text-bg-danger" id="selo-pre-novas" title="Aguardando análise">{{ pre_novas }}</span>{% endif %}</a>
             <a class="btn btn-link nav-link-plain" href="{% url 'financeiro_painel' %}">Financeiro</a>
             <a class="btn btn-link nav-link-plain" href="{% url 'documento_list' %}">Documentos</a>
             <a class="btn btn-link nav-link-plain" href="{% url 'divulgacao' %}">Divulgação</a>
@@ -52,8 +52,6 @@
             {% csrf_token %}
             <button type="submit" class="btn btn-outline-primary">Sair</button>
           </form>
-        {% else %}
-          <a class="btn btn-primary" href="{% url 'login' %}">Entrar</a>
         {% endif %}
       </div>
       </div>
@@ -79,13 +77,17 @@
   <footer class="site-footer">
     <div class="container py-4 d-flex flex-column flex-sm-row justify-content-between gap-2">
       <span class="brand-name">Margaret School</span>
-      <small>&copy; {% now "Y" %} Margaret School. Todos os direitos reservados.</small>
+      <small>&copy; {% now "Y" %} Margaret School. Todos os direitos reservados.{% if not user.is_authenticated %} · <a class="link-secondary" href="{% url 'login' %}">Acesso da equipe</a>{% endif %}</small>
     </div>
   </footer>
   {% endblock %}
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="{% static 'js/main.js' %}"></script>
+  {% if user.is_staff %}
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="avisos-equipe" data-url="{% url 'pre_matricula_novas' %}" data-inicial="{{ pre_novas|default:0 }}" style="z-index:1090"></div>
+  <script src="{% static 'js/avisos.js' %}"></script>
+  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

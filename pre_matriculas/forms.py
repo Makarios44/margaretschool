@@ -11,7 +11,7 @@ from .models import SolicitacaoPreMatricula
 
 class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
     confirmar_dados = forms.BooleanField(
-        label="Confirmo que as informações fornecidas são verdadeiras e autorizo seu uso para análise da pré-matrícula.",
+        label="Confirmo que as informações fornecidas são verdadeiras e autorizo seu uso para análise da solicitação de matrícula.",
         required=True,
     )
 
@@ -32,8 +32,23 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
             "observacoes_familia": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, ano_letivo=None, **kwargs):
+    def __init__(self, *args, ano_letivo=None, aluno=None, **kwargs):
+        if aluno is not None:  # rematrícula: já traz o que a escola conhece da criança
+            inicial = {
+                "nome_crianca": aluno.nome, "data_nascimento": aluno.data_nascimento, "sexo": aluno.sexo,
+                "naturalidade": aluno.naturalidade, "certidao_nascimento": aluno.certidao_nascimento,
+                "endereco": aluno.endereco, "bairro": aluno.bairro, "cidade": aluno.cidade,
+                "alergias": aluno.alergias, "observacoes_cuidado": aluno.observacoes_cuidado,
+            }
+            resp = aluno.responsaveis.filter(responsavel_financeiro=True).first() or aluno.responsaveis.first()
+            if resp:
+                inicial.update(nome_responsavel=resp.nome, parentesco=resp.parentesco)
+            kwargs["initial"] = {**inicial, **kwargs.get("initial", {})}
         super().__init__(*args, **kwargs)
+        self.aluno = aluno
+        if aluno is not None:  # nome e nascimento não mudam por aqui: quem é a criança é decidido pela escola
+            for campo in ("nome_crianca", "data_nascimento", "sexo"):
+                self.fields[campo].disabled = True
         self.order_fields([
             "nome_crianca", "data_nascimento", "sexo", "naturalidade", "certidao_nascimento",
             "endereco", "bairro", "cidade", "alergias", "observacoes_cuidado",

@@ -50,6 +50,7 @@ class MidiaTests(TestCase):
         self.assertEqual(self.client.get("/media/inexistente.jpg").status_code, 404)
 
 
+@override_settings(PORTAL_FAMILIA=True)
 class TutorialTests(TestCase):
     """Tutorial de boas-vindas: aparece no primeiro acesso e fica sempre disponível em /ajuda/."""
 
@@ -218,6 +219,7 @@ class TutorialOrdemTests(TestCase):
         self.assertContains(self.client.get("/frequencia/"), "Criar uma turma")
 
 
+@override_settings(PORTAL_FAMILIA=True)
 class FaixaDeAjudaTests(TestCase):
     """A faixa "Primeira vez por aqui?" do painel some depois do 5º login."""
 

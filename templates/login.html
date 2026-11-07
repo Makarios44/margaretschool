@@ -16,7 +16,7 @@
 
   <section class="login-panel">
     <div class="login-box">
-      <h1 class="login-title">Entrar no portal</h1>
+      <h1 class="login-title">{% if portal_familia %}Entrar no portal{% else %}Acesso da equipe{% endif %}</h1>
       <p class="text-secondary mb-4">Use o usuário e a senha fornecidos pela escola.</p>
 
       <form method="post" novalidate>
@@ -27,7 +27,7 @@
           </div>
         {% elif form.non_field_errors %}
           <div class="alert alert-danger" role="alert">
-            Usuário ou senha incorretos. Confira os dados e tente de novo.
+            {% if "portal_desativado" in form.non_field_errors.as_data.0.code|default:"" %}O acesso de famílias está desativado por enquanto. Fale com a secretaria.{% else %}Usuário ou senha incorretos. Confira os dados e tente de novo.{% endif %}
           </div>
         {% endif %}
         {% if request.GET.next %}

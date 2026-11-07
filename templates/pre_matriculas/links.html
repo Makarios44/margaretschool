@@ -17,7 +17,7 @@
       {% for l in page_obj %}
         <tr>
           <td>{{ l.criado_em|date:"d/m/Y H:i" }}</td><td>{{ l.ano_letivo.ano }}</td>
-          <td>{{ l.observacoes_internas|default:"—" }}</td>
+          <td>{% if l.e_rematricula %}<span class="badge-ok">Rematrícula</span> {% endif %}{{ l.observacoes_internas|default:"—" }}</td>
           <td>{{ l.criado_por.get_full_name|default:l.criado_por.username }}</td>
           <td>{{ l.expira_em|date:"d/m/Y" }}</td>
           <td>{% if l.situacao == "aguardando" %}<span class="badge-alert">{{ l.situacao_display }}</span>{% elif l.situacao == "usado" %}<span class="badge-ok">{{ l.situacao_display }}</span>{% else %}<span class="sit sit-sem">{{ l.situacao_display }}</span>{% endif %}</td>

@@ -1,6 +1,8 @@
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
+from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -37,10 +39,18 @@ def home(request):
     })
 
 
+class FormularioDeEntrada(AuthenticationForm):
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if not settings.PORTAL_FAMILIA and not user.is_staff:
+            raise ValidationError("O acesso de famílias está desativado por enquanto.", code="portal_desativado")
+
+
 class EscolaLoginView(LoginView):
     """Login com o template da escola; quem já entrou vai direto ao painel."""
 
     template_name = "login.html"
+    form_class = FormularioDeEntrada
     redirect_authenticated_user = True
 
     def post(self, request, *args, **kwargs):

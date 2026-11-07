@@ -1,3 +1,4 @@
+from django.conf import settings
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -71,6 +72,8 @@ class UsuarioForm(BootstrapFormMixin, forms.ModelForm):
         self.editor = editor
         self.criando = self.instance.pk is None
         self.fields["perfil"].widget.attrs["class"] = "form-check-input"
+        if not settings.PORTAL_FAMILIA and (self.criando or perfil_do_usuario(self.instance) != "familia"):
+            self.fields["perfil"].choices = [c for c in PERFIS if c[0] != "familia"]
         if self.criando:
             self.fields["password1"].required = False
             self.fields["password2"].required = False

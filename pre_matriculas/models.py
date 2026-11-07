@@ -17,6 +17,13 @@ def expiracao_padrao():
 
 
 class LinkPreMatricula(models.Model):
+    class Tipo(models.TextChoices):
+        NOVA = "nova", "Matrícula nova"
+        REMATRICULA = "rematricula", "Rematrícula"
+
+    tipo = models.CharField(max_length=12, choices=Tipo.choices, default=Tipo.NOVA)
+    # Só nos links de rematrícula: o aluno que já está cadastrado.
+    aluno = models.ForeignKey(Aluno, null=True, blank=True, on_delete=models.PROTECT, related_name="links_rematricula")
     token = models.CharField(max_length=64, unique=True, default=gerar_token, editable=False)
     ano_letivo = models.ForeignKey(AnoLetivo, on_delete=models.PROTECT, related_name="links_pre_matricula")
     criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="links_pre_matricula_criados")
@@ -33,6 +40,10 @@ class LinkPreMatricula(models.Model):
 
     def __str__(self):
         return f"Link para {self.ano_letivo} ({self.criado_em:%d/%m/%Y})"
+
+    @property
+    def e_rematricula(self):
+        return self.tipo == self.Tipo.REMATRICULA
 
     @property
     def valido(self):

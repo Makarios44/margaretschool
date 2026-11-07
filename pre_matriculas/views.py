@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,6 +16,7 @@ from core.mixins import staff_required
 from financeiro.models import Cobranca
 from matriculas.models import AnoLetivo, Matricula
 
+from .avisos import notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, SolicitacaoPreMatriculaForm
 from .models import LinkPreMatricula, SolicitacaoPreMatricula
 
@@ -38,6 +40,41 @@ def criar_link(request):
         )
         return render(request, "pre_matriculas/link_criado.html", {"link": link, "url": _url_publica(request, link)})
     return render(request, "pre_matriculas/criar_link.html", {"anos": AnoLetivo.objects.order_by("-ano")})
+
+
+@staff_required
+@require_POST
+def gerar_links_rematricula(request):
+    """Um link individual por aluno marcado na tela de Rematrículas."""
+    ano = get_object_or_404(AnoLetivo, pk=request.POST.get("ano_letivo"))
+    ids = [i for i in request.POST.getlist("alunos") if i.isdigit()]
+    alunos = Aluno.objects.filter(pk__in=ids).exclude(matriculas__ano_letivo=ano).prefetch_related("responsaveis")
+    if not alunos:
+        messages.error(request, "Marque ao menos um aluno que ainda não tenha matrícula nesse ano.")
+        return redirect(f"{reverse('rematricula_list')}?ano={ano.pk}")
+    itens = []
+    for aluno in alunos:
+        link = (LinkPreMatricula.objects.filter(aluno=aluno, ano_letivo=ano, tipo=LinkPreMatricula.Tipo.REMATRICULA,
+                                                ativo=True, usado_em__isnull=True, expira_em__gt=timezone.now()).first()
+                or LinkPreMatricula.objects.create(
+                    ano_letivo=ano, criado_por=request.user, tipo=LinkPreMatricula.Tipo.REMATRICULA, aluno=aluno,
+                    expira_em=timezone.now() + timedelta(days=14), observacoes_internas=f"Rematrícula: {aluno.nome}"[:250]))
+        resp = next((r for r in aluno.responsaveis.all() if r.responsavel_financeiro), None) or next(iter(aluno.responsaveis.all()), None)
+        telefone = "".join(c for c in (resp.telefone if resp else "") if c.isdigit())
+        if telefone and len(telefone) <= 11:
+            telefone = "55" + telefone
+        itens.append({"aluno": aluno, "url": _url_publica(request, link), "telefone": telefone, "responsavel": resp})
+    return render(request, "pre_matriculas/links_rematricula.html", {"itens": itens, "ano": ano})
+
+
+@staff_required
+def novas_json(request):
+    """Consultado pelo navegador da equipe para avisar de novas solicitações sem recarregar a página."""
+    qs = SolicitacaoPreMatricula.objects.filter(status=Status.RECEBIDA)
+    ultima = qs.order_by("-pk").values_list("pk", flat=True).first() or 0
+    resposta = JsonResponse({"recebidas": qs.count(), "ultima": ultima, "url": reverse("pre_matricula_lista") + "?status=recebida"})
+    resposta["Cache-Control"] = "no-store"
+    return resposta
 
 
 @staff_required
@@ -69,8 +106,9 @@ def formulario_publico(request, token):
     link = get_object_or_404(LinkPreMatricula.objects.select_related("ano_letivo"), token=token)
     if not link.valido:
         return render(request, "pre_matriculas/link_indisponivel.html", status=410)
+    aluno = link.aluno if link.e_rematricula else None
     if request.method == "POST":
-        form = SolicitacaoPreMatriculaForm(request.POST, ano_letivo=link.ano_letivo)
+        form = SolicitacaoPreMatriculaForm(request.POST, ano_letivo=link.ano_letivo, aluno=aluno)
         if form.is_valid():
             try:
                 with transaction.atomic():
@@ -84,9 +122,10 @@ def formulario_publico(request, token):
                     link.save(update_fields=["usado_em"])
             except IntegrityError:  # duas pessoas enviaram ao mesmo tempo com o mesmo link
                 return render(request, "pre_matriculas/link_indisponivel.html", status=410)
+            notificar_solicitacao(request, solicitacao)
             return render(request, "pre_matriculas/enviado.html", {"solicitacao": solicitacao})
     else:
-        form = SolicitacaoPreMatriculaForm(ano_letivo=link.ano_letivo)
+        form = SolicitacaoPreMatriculaForm(ano_letivo=link.ano_letivo, aluno=aluno)
     return render(request, "pre_matriculas/formulario.html", {"form": form, "link": link})
 
 
@@ -109,11 +148,48 @@ def _aluno_existente(s):
     return Aluno.objects.filter(nome_busca=normalizar(s.nome_crianca), data_nascimento=s.data_nascimento).first()
 
 
+def _atualizar_cadastro(aluno, s):
+    """Rematrícula: aplica ao cadastro o que a família confirmou/atualizou (só campos preenchidos)."""
+    campos = []
+    for campo, valor in (("endereco", s.endereco), ("bairro", s.bairro), ("cidade", s.cidade),
+                         ("naturalidade", s.naturalidade), ("certidao_nascimento", s.certidao_nascimento)):
+        if valor and getattr(aluno, campo) != valor:
+            setattr(aluno, campo, valor)
+            campos.append(campo)
+    # Saúde: o que a família informa agora substitui o que havia (inclusive "sem alergias" = vazio não altera).
+    for campo, valor in (("alergias", s.alergias), ("observacoes_cuidado", s.observacoes_cuidado)):
+        if valor.strip() and getattr(aluno, campo) != valor:
+            setattr(aluno, campo, valor)
+            campos.append(campo)
+    if campos:
+        aluno.save(update_fields=campos)
+    nome = normalizar(s.nome_responsavel)
+    resp = next((r for r in aluno.responsaveis.all() if normalizar(r.nome) == nome), None)
+    if resp:
+        resp.telefone = s.telefone or resp.telefone
+        resp.email = s.email or resp.email
+        resp.cpf = s.cpf_responsavel or resp.cpf
+        resp.profissao = s.profissao or resp.profissao
+        resp.save()
+    else:
+        Responsavel.objects.create(
+            aluno=aluno, nome=s.nome_responsavel, parentesco=s.parentesco, cpf=s.cpf_responsavel,
+            telefone=s.telefone, email=s.email, profissao=s.profissao,
+            responsavel_legal=s.responsavel_legal, responsavel_financeiro=s.responsavel_financeiro)
+    if s.contato_emergencia_nome and not aluno.contatos_emergencia.filter(
+            nome__iexact=s.contato_emergencia_nome, telefone=s.contato_emergencia_telefone).exists():
+        ContatoEmergencia.objects.create(
+            aluno=aluno, nome=s.contato_emergencia_nome, parentesco=s.contato_emergencia_parentesco,
+            telefone=s.contato_emergencia_telefone, autorizado_buscar=s.contato_pode_buscar)
+
+
 def _efetivar(solicitacao, d, existente):
     """Cria (numa transação) aluno, responsável, contato, matrícula e a cobrança da taxa."""
     ano = solicitacao.link.ano_letivo
     if existente:
         aluno = existente
+        if solicitacao.link.e_rematricula:  # só a rematrícula atualiza o cadastro; "usar existente" não mexe nele
+            _atualizar_cadastro(aluno, solicitacao)
     else:
         aluno = Aluno.objects.create(
             nome=solicitacao.nome_crianca, data_nascimento=solicitacao.data_nascimento,
@@ -179,9 +255,14 @@ def analisar_solicitacao(request, pk):
         messages.success(request, "Solicitação marcada como rejeitada.")
         return redirect("pre_matricula_lista")
 
-    existente = _aluno_existente(solicitacao)
+    rematricula = solicitacao.link.e_rematricula
+    existente = solicitacao.link.aluno if rematricula else _aluno_existente(solicitacao)
     if request.method == "POST":
-        form = AprovarPreMatriculaForm(request.POST, ano_letivo=ano)
+        post = request.POST.copy()
+        if rematricula:  # o aluno é o do link; não depende de marcação
+            post["usar_aluno_existente"] = "on"
+            post["tipo"] = "rematricula"
+        form = AprovarPreMatriculaForm(post, ano_letivo=ano)
         if form.is_valid():
             d = form.cleaned_data
             turma = d["turma"]
@@ -210,8 +291,10 @@ def analisar_solicitacao(request, pk):
     else:
         form = AprovarPreMatriculaForm(
             ano_letivo=ano,
-            initial={"turma": solicitacao.turma_desejada, "mensalidade": "0.00", "taxa_matricula": "0.00"},
+            initial={"turma": solicitacao.turma_desejada, "mensalidade": "0.00", "taxa_matricula": "0.00",
+                     "tipo": "rematricula" if rematricula else "nova", "usar_aluno_existente": rematricula},
         )
     return render(request, "pre_matriculas/analisar.html", {
         "solicitacao": solicitacao, "form": form, "existente": existente, "somente_leitura": False,
+        "rematricula": rematricula,
     })

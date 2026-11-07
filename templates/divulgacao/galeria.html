@@ -14,6 +14,5 @@
   </div>
   {% include "partials/pagination.html" %}
   {% else %}<div class="empty">Ainda não há álbuns de fotos.</div>{% endif %}
-  {% if not user.is_authenticated %}<p class="form-text mt-4">Alguns álbuns são exclusivos das famílias. <a href="{% url 'login' %}">Entre</a> para ver todos.</p>{% endif %}
 </section>
 {% endblock %}

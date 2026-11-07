@@ -5,8 +5,8 @@
 <section class="container py-4" style="max-width:900px">
   <div class="text-center mb-4">
     <img src="{% static 'img/logo-doc.png' %}" alt="Margaret School" width="120" height="112" style="object-fit:contain">
-    <h1 class="page-title mt-2">Pré-matrícula online</h1>
-    <p class="mb-0">Ano letivo {{ link.ano_letivo.ano }} · preencha os dados para a análise da secretaria.</p>
+    <h1 class="page-title mt-2">{% if link.e_rematricula %}Rematrícula online{% else %}Pré-matrícula online{% endif %}</h1>
+    <p class="mb-0">Ano letivo {{ link.ano_letivo.ano }} · {% if link.e_rematricula %}confira e atualize os dados abaixo para renovar a matrícula{% else %}preencha os dados para a análise da secretaria{% endif %}.</p>
   </div>
   <form method="post" novalidate>{% csrf_token %}
     {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
@@ -63,7 +63,7 @@
       <div class="care-box mt-3" role="note">Os dados serão usados pela escola apenas para analisar esta solicitação. Informe só o necessário. A matrícula só é efetivada depois da análise e da aprovação da secretaria.</div>
     </fieldset>
 
-    <div class="d-grid d-md-flex justify-content-md-end"><button type="submit" class="btn btn-primary btn-lg">Enviar pré-matrícula</button></div>
+    <div class="d-grid d-md-flex justify-content-md-end"><button type="submit" class="btn btn-primary btn-lg">{% if link.e_rematricula %}Enviar rematrícula{% else %}Enviar pré-matrícula{% endif %}</button></div>
   </form>
 </section>
 {% endblock %}

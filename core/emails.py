@@ -1,5 +1,6 @@
 """Envio de e-mails da plataforma (link de senha, convites, teste)."""
 import logging
+import threading
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -42,3 +43,28 @@ def enviar_link_senha(request, usuario, convite=False):
     except Exception:  # falha de rede/chave inválida não pode derrubar a tela
         log.exception("Falha ao enviar e-mail de senha para o usuário %s", usuario.pk)
         return False
+
+
+def enderecos_dos_administradores():
+    """E-mails dos administradores ativos (consulta o banco; chame na thread da requisição)."""
+    from django.contrib.auth import get_user_model
+
+    return sorted({e.strip() for e in get_user_model().objects.filter(
+        is_active=True, is_superuser=True).exclude(email="").values_list("email", flat=True)})
+
+
+def avisar(destinatarios, assunto, texto, html=None):
+    """Envia sem travar a página de quem está esperando (em testes envia na hora). Nunca levanta erro."""
+    if not destinatarios:
+        return
+
+    def _enviar():
+        try:
+            enviar(assunto, texto, html, destinatarios)
+        except Exception:
+            log.exception("Falha ao enviar aviso '%s'", assunto)
+
+    if getattr(settings, "EMAIL_EM_SEGUNDO_PLANO", True):
+        threading.Thread(target=_enviar, daemon=True).start()
+    else:
+        _enviar()

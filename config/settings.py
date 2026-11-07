@@ -77,6 +77,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.escola",
+                "core.context_processors.avisos_equipe",
             ],
         },
     },
@@ -192,6 +193,9 @@ if not DEBUG:
     SECURE_REFERRER_POLICY = "same-origin"
     X_FRAME_OPTIONS = "DENY"
 SESSION_COOKIE_HTTPONLY = True
+# Portal da família DESLIGADO por enquanto: só a equipe (secretaria/administração) entra.
+# Para religar no futuro: DJANGO_PORTAL_FAMILIA=1.
+PORTAL_FAMILIA = _sim("DJANGO_PORTAL_FAMILIA", False)
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 # Contador de tentativas de login e limite de pedidos de senha ficam no banco (valem para todos os processos).
@@ -206,6 +210,7 @@ SESSION_COOKIE_AGE = 60 * 60 * 10  # 10 horas: um dia de trabalho na secretaria
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Margaret School <nao-responda@margaretschool.com.br>")
 SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 EMAIL_TIMEOUT = 15
+EMAIL_EM_SEGUNDO_PLANO = "test" not in sys.argv  # nos testes o envio é imediato
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # link de senha vale 24 horas
 if os.environ.get("RESEND_API_KEY"):
     EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"

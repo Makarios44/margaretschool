@@ -15,7 +15,7 @@ User = get_user_model()
 class LoginLimiteTests(TestCase):
     def setUp(self):
         cache.clear()
-        User.objects.create_user("ana", "a@x.com", "SenhaCerta#123")
+        User.objects.create_user("ana", "a@x.com", "SenhaCerta#123", is_staff=True)
 
     def tentar(self, senha):
         return self.client.post(reverse("login"), {"username": "ana", "password": senha})

@@ -163,6 +163,7 @@ class UsuariosTests(Base):
         d.update(kw)
         return d
 
+    @override_settings(PORTAL_FAMILIA=True)
     def test_criar_com_cada_perfil(self):
         for perfil, staff, superu in [("familia", False, False), ("secretaria", True, False), ("admin", True, True)]:
             r = self.client.post(reverse("adm_usuario_novo"), self.dados(username=f"u_{perfil}", perfil=perfil, email=f"{perfil}@x.com"))
@@ -177,6 +178,7 @@ class UsuariosTests(Base):
         self.assertEqual(r.status_code, 200)
         self.assertFalse(User.objects.filter(username="ana").exists())
 
+    @override_settings(PORTAL_FAMILIA=True)
     def test_editar_perfil_e_proteger_o_proprio_acesso(self):
         u = User.objects.create_user("bia", password="x", is_staff=True)
         self.client.post(reverse("adm_usuario_editar", args=[u.pk]),
