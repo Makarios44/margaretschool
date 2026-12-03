@@ -16,7 +16,7 @@ from core.mixins import staff_required
 from financeiro.models import Cobranca
 from matriculas.models import AnoLetivo, Matricula
 
-from .avisos import notificar_solicitacao
+from .avisos import confirmar_para_familia, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, SolicitacaoPreMatriculaForm
 from .models import LinkPreMatricula, SolicitacaoPreMatricula
 
@@ -123,6 +123,7 @@ def formulario_publico(request, token):
             except IntegrityError:  # duas pessoas enviaram ao mesmo tempo com o mesmo link
                 return render(request, "pre_matriculas/link_indisponivel.html", status=410)
             notificar_solicitacao(request, solicitacao)
+            confirmar_para_familia(solicitacao)
             return render(request, "pre_matriculas/enviado.html", {"solicitacao": solicitacao})
     else:
         form = SolicitacaoPreMatriculaForm(ano_letivo=link.ano_letivo, aluno=aluno)

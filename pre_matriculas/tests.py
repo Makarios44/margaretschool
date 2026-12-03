@@ -35,7 +35,7 @@ class Base(TestCase):
             "nome_crianca": "Helena Costa", "data_nascimento": "2023-04-10", "sexo": "F",
             "naturalidade": "Natal/RN", "certidao_nascimento": "123", "endereco": "Rua A, 1",
             "bairro": "Centro", "cidade": "Natal", "alergias": "Lactose",
-            "nome_responsavel": "Paula Costa", "parentesco": "mae", "cpf_responsavel": "111.111.111-11",
+            "nome_responsavel": "Paula Costa", "parentesco": "mae", "cpf_responsavel": "529.982.247-25", "tem_cuidados": "sim",
             "telefone": "84 99999-0000", "email": "paula@example.com",
             "responsavel_legal": "on", "responsavel_financeiro": "on",
             "contato_emergencia_nome": "Rita Souza", "contato_emergencia_parentesco": "tia",
@@ -122,7 +122,7 @@ class FormularioPublicoTests(Base):
 
     def test_envio_marca_link_como_usado_e_nao_aceita_segundo_envio(self):
         link, r = self.enviar()
-        self.assertContains(r, "Pré-matrícula enviada")
+        self.assertContains(r, "Matrícula enviada")
         link.refresh_from_db()
         self.assertIsNotNone(link.usado_em)
         s = SolicitacaoPreMatricula.objects.get()
@@ -168,7 +168,7 @@ class AprovacaoTests(Base):
         resp = aluno.responsaveis.get()
         self.assertEqual((resp.nome, resp.parentesco, resp.responsavel_financeiro), ("Paula Costa", "mae", True))
         contato = aluno.contatos_emergencia.get()
-        self.assertEqual((contato.nome, contato.telefone, contato.autorizado_buscar), ("Rita Souza", "84 98888-0000", True))
+        self.assertEqual((contato.nome, contato.telefone, contato.autorizado_buscar), ("Rita Souza", "(84) 98888-0000", True))
         m = s.matricula_criada
         self.assertEqual((m.situacao, m.mensalidade, m.taxa_matricula, m.turma, m.ano_letivo), ("ativo", D("600.00"), D("150.00"), self.turma, self.ano))
         self.assertFalse(m.taxa_paga)

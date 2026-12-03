@@ -1,0 +1,32 @@
+/* Formulário de matrícula online: passo a passo, pensado para o celular e para quem não tem muita prática. */
+.wiz-wrap { max-width: 760px; }
+.wiz-wrap .form-control, .wiz-wrap .form-select { min-height: 3rem; font-size: 1.05rem; }
+.wiz-wrap textarea.form-control { min-height: 5rem; }
+.wiz-wrap .form-label { font-weight: 600; }
+.wiz-wrap .form-check-input { width: 1.4rem; height: 1.4rem; margin-top: .15rem; }
+.wiz-wrap .form-check-label { font-size: 1.05rem; padding-left: .25rem; }
+.wiz-wrap .form-check-lg { padding-left: 2rem; }
+.wiz-wrap .form-check-lg .form-check-input { margin-left: -2rem; }
+.wiz-wrap .invalid-feedback { font-weight: 600; }
+.wiz-wrap .is-invalid { border-color: #dc3545; }
+
+.wiz-topo { position: sticky; top: 0; z-index: 5; background: #fff; padding: .6rem 0 .5rem; margin-bottom: 1rem; border-bottom: 2px solid #eef2f7; }
+.wiz-topo .progress { height: .7rem; border-radius: 1rem; }
+.wiz-topo .progress-bar { background: #01C058; transition: width .25s; }
+
+.js-wizard .wiz-step { display: none; }
+.js-wizard .wiz-step.ativo { display: block; }
+.js-wizard .wiz-step legend { font-size: 1.4rem; }
+
+.wiz-botoes { display: flex; gap: .75rem; justify-content: flex-end; flex-wrap: wrap; margin-top: .5rem; }
+.js-wizard .wiz-botoes { position: sticky; bottom: 0; background: #fff; padding: .75rem 0 .9rem; border-top: 2px solid #eef2f7; z-index: 4; }
+.js-wizard .wiz-botoes .btn { flex: 1 1 8rem; }
+@media (min-width: 576px) { .js-wizard .wiz-botoes .btn { flex: 0 0 auto; min-width: 11rem; } }
+
+.wiz-resumo { display: grid; gap: 1rem; }
+.wiz-resumo section { border: 2px solid #e3eaf3; border-radius: 14px; padding: .8rem 1rem; }
+.wiz-resumo h3 { font-size: 1.05rem; margin: 0 0 .4rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: var(--ms-blue-dark, #0b4f9c); }
+.wiz-resumo dl { margin: 0; display: grid; grid-template-columns: minmax(7rem, 38%) 1fr; gap: .15rem .75rem; }
+@media (max-width: 480px) { .wiz-resumo dl { grid-template-columns: 1fr; } .wiz-resumo dd { margin-bottom: .5rem; } }
+.wiz-resumo dt { font-weight: 600; color: #52606f; }
+.wiz-resumo dd { margin: 0; overflow-wrap: anywhere; }

@@ -115,6 +115,11 @@ class SolicitacaoPreMatricula(models.Model):
     aluno_criado = models.ForeignKey(Aluno, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_pre_matricula")
     matricula_criada = models.ForeignKey(Matricula, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_origem")
 
+    @property
+    def protocolo(self):
+        """Número que a família guarda para falar com a secretaria. Ex.: MS2027-00012"""
+        return f"MS{self.link.ano_letivo.ano}-{self.pk:05d}"
+
     class Meta:
         ordering = ["-enviada_em"]
         verbose_name = "solicitação de pré-matrícula"

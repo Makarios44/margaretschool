@@ -40,7 +40,7 @@ class RematriculaPorLinkTests(Base):
     def dados(self, **kw):
         d = {"endereco": "Rua Nova, 99", "bairro": "Centro", "cidade": "Pipa", "alergias": "Lactose e ovo",
              "nome_responsavel": "Paula Costa", "parentesco": "mae", "telefone": "84 98888-1111",
-             "email": "paula@x.com", "responsavel_legal": "on", "responsavel_financeiro": "on",
+             "email": "paula@x.com", "cpf_responsavel": "529.982.247-25", "tem_cuidados": "sim", "responsavel_legal": "on", "responsavel_financeiro": "on",
              "contato_emergencia_nome": "Rita", "contato_emergencia_parentesco": "tia",
              "contato_emergencia_telefone": "84 97777-2222", "turma_desejada": self.turma.pk, "confirmar_dados": "on"}
         d.update(kw)
@@ -95,7 +95,7 @@ class RematriculaPorLinkTests(Base):
         self.aluno.refresh_from_db()
         self.assertEqual((self.aluno.endereco, self.aluno.alergias), ("Rua Nova, 99", "Lactose e ovo"))
         self.resp.refresh_from_db()
-        self.assertEqual(self.resp.telefone, "84 98888-1111")
+        self.assertEqual(self.resp.telefone, "(84) 98888-1111")
         self.assertEqual(self.aluno.responsaveis.count(), 1)
         self.assertTrue(ContatoEmergencia.objects.filter(aluno=self.aluno, nome="Rita").exists())
 
@@ -118,10 +118,11 @@ class AvisosDeNovaSolicitacaoTests(Base):
 
     def test_email_para_administradores_apenas(self):
         self.enviar()
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["adm@escola.com"])
-        self.assertIn("Helena Costa", mail.outbox[0].subject)
-        self.assertIn("/pre-matriculas/", mail.outbox[0].body)
+        adm = [m for m in mail.outbox if m.to == ["adm@escola.com"]]
+        self.assertEqual(len(adm), 1)
+        self.assertEqual(len(mail.outbox), 2)  # o outro é a confirmação para a família
+        self.assertIn("Helena Costa", adm[0].subject)
+        self.assertIn("/pre-matriculas/", adm[0].body)
 
     def test_falha_de_email_nao_atrapalha_a_familia(self):
         with override_settings(EMAIL_BACKEND="nao.existe.Backend"):

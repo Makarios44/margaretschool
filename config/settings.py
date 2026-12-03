@@ -30,6 +30,8 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = _lista("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 # Origens com esquema, ex.: https://margaretschool.com.br,https://www.margaretschool.com.br
 CSRF_TRUSTED_ORIGINS = _lista("DJANGO_CSRF_TRUSTED_ORIGINS")
+# Endereço oficial do site (sem www). Se definido, quem acessa por www.<endereço> é redirecionado para ele.
+CANONICAL_HOST = os.environ.get("DJANGO_CANONICAL_HOST", "").strip().lower()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -59,6 +61,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "core.seo.DominioOficialMiddleware",
     "core.seguranca.CabecalhosMiddleware",
     "administracao.middleware.ConfiguracaoMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",

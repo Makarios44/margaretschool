@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Margaret School{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}{{ escola.apresentacao|default:'Escola bilíngue na Praia da Pipa.'|truncatechars:160 }}{% endblock %}">
+  <meta name="theme-color" content="#007CFC">
+  <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Margaret School">
+  <meta property="og:title" content="{% block og_title %}Margaret School{% endblock %}">
+  <meta property="og:description" content="{{ escola.apresentacao|default:'Escola bilíngue na Praia da Pipa.'|truncatechars:200 }}">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/escola.png' %}">
   <link rel="icon" type="image/png" href="{% static 'img/logo.png' %}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

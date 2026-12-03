@@ -7,6 +7,7 @@ from core.forms import BootstrapFormMixin
 from matriculas.models import Turma
 
 from .models import SolicitacaoPreMatricula
+from .validadores import cpf_valido, formatar_cpf, formatar_telefone, nome_completo
 
 
 class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
@@ -14,6 +15,13 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
         label="Confirmo que as informações fornecidas são verdadeiras e autorizo seu uso para análise da solicitação de matrícula.",
         required=True,
     )
+
+    cep = forms.CharField(
+        label="CEP", required=False, max_length=9,
+        help_text="Digite o CEP e o endereço é preenchido sozinho (você pode corrigir).")
+    tem_cuidados = forms.ChoiceField(
+        label="A criança tem alergia, restrição alimentar, usa medicação ou precisa de algum cuidado especial?",
+        choices=(("nao", "Não"), ("sim", "Sim")), widget=forms.RadioSelect, initial=None)
 
     class Meta:
         model = SolicitacaoPreMatricula
@@ -65,12 +73,89 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
             self.fields["turma_desejada"].help_text = "A preferência será analisada pela secretaria e não garante vaga."
         self.fields["responsavel_legal"].initial = True
         self.fields["responsavel_financeiro"].initial = True
+        self._ajustar_campos(aluno)
+
+    def _ajustar_campos(self, aluno):
+        """Dados essenciais obrigatórios, dicas claras e atributos que o celular usa para ajudar a digitar."""
+        for campo in ("endereco", "cidade", "cpf_responsavel", "email", "parentesco"):
+            self.fields[campo].required = True
+        self.fields["tem_cuidados"].widget.attrs["class"] = "form-check-input"
+        if aluno is not None and (aluno.alergias or aluno.observacoes_cuidado):
+            self.fields["tem_cuidados"].initial = "sim"
+        rotulos = {
+            "nome_crianca": "Nome completo da criança", "nome_responsavel": "Nome completo do responsável",
+            "cpf_responsavel": "CPF do responsável", "telefone": "Telefone / WhatsApp do responsável",
+            "email": "E-mail do responsável", "endereco": "Rua e número", "cidade": "Cidade",
+            "contato_emergencia_nome": "Nome do contato de emergência",
+            "contato_emergencia_telefone": "Telefone do contato de emergência",
+            "certidao_nascimento": "Nº da certidão de nascimento (se tiver à mão)",
+            "profissao": "Profissão (opcional)", "naturalidade": "Cidade onde nasceu (opcional)",
+            "alergias": "Quais alergias ou restrições?", "observacoes_cuidado": "Medicação ou outro cuidado (opcional)",
+            "observacoes_familia": "Quer nos contar mais alguma coisa? (opcional)",
+            "responsavel_financeiro": "Eu sou quem paga as mensalidades",
+            "responsavel_legal": "Eu sou responsável legal pela criança",
+        }
+        for campo, rotulo in rotulos.items():
+            self.fields[campo].label = rotulo
+        dicas = {
+            "cpf_responsavel": "Só números. É usado no contrato e na cobrança das mensalidades.",
+            "telefone": "Com DDD. A secretaria fala com você por aqui.",
+            "email": "Você recebe a confirmação e, depois, os avisos da escola.",
+            "contato_emergencia_nome": "Outra pessoa que a escola possa chamar se não falar com você.",
+            "certidao_nascimento": "Se não tiver agora, pode deixar em branco e entregar na secretaria.",
+        }
+        for campo, dica in dicas.items():
+            self.fields[campo].help_text = dica
+        attrs = {
+            "nome_crianca": {"autocomplete": "off", "autocapitalize": "words"},
+            "nome_responsavel": {"autocomplete": "name", "autocapitalize": "words"},
+            "cpf_responsavel": {"inputmode": "numeric", "autocomplete": "off", "placeholder": "000.000.000-00", "maxlength": "14", "data-mascara": "cpf"},
+            "telefone": {"inputmode": "tel", "autocomplete": "tel-national", "placeholder": "(84) 99999-9999", "maxlength": "16", "data-mascara": "telefone"},
+            "email": {"inputmode": "email", "autocomplete": "email", "placeholder": "nome@email.com"},
+            "contato_emergencia_telefone": {"inputmode": "tel", "autocomplete": "off", "placeholder": "(84) 99999-9999", "maxlength": "16", "data-mascara": "telefone"},
+            "cep": {"inputmode": "numeric", "autocomplete": "postal-code", "placeholder": "00000-000", "maxlength": "9", "data-mascara": "cep"},
+            "endereco": {"autocomplete": "address-line1"},
+            "bairro": {"autocomplete": "address-level3"},
+            "cidade": {"autocomplete": "address-level2"},
+        }
+        for campo, valores in attrs.items():
+            self.fields[campo].widget.attrs.update(valores)
+
+    def clean_nome_crianca(self):
+        return nome_completo(self.cleaned_data["nome_crianca"], "nome da criança")
+
+    def clean_nome_responsavel(self):
+        return nome_completo(self.cleaned_data["nome_responsavel"], "nome do responsável")
+
+    def clean_cpf_responsavel(self):
+        cpf = self.cleaned_data["cpf_responsavel"]
+        if not cpf_valido(cpf):
+            raise ValidationError("CPF inválido. Confira os 11 números.")
+        return formatar_cpf(cpf)
+
+    def clean_telefone(self):
+        return formatar_telefone(self.cleaned_data["telefone"])
+
+    def clean_contato_emergencia_telefone(self):
+        return formatar_telefone(self.cleaned_data["contato_emergencia_telefone"])
 
     def clean_data_nascimento(self):
         nascimento = self.cleaned_data["data_nascimento"]
-        if nascimento > date.today():
+        hoje = date.today()
+        if nascimento > hoje:
             raise ValidationError("A data de nascimento não pode estar no futuro.")
+        if nascimento.year < hoje.year - 18:
+            raise ValidationError("Confira o ano de nascimento: a escola atende crianças.")
         return nascimento
+
+    def clean(self):
+        dados = super().clean()
+        if dados.get("tem_cuidados") == "sim" and not (dados.get("alergias", "").strip() or dados.get("observacoes_cuidado", "").strip()):
+            self.add_error("alergias", "Conte qual é a alergia, restrição ou cuidado.")
+        if dados.get("tem_cuidados") == "nao":
+            dados["alergias"] = ""
+            dados["observacoes_cuidado"] = ""
+        return dados
 
 
 class AprovarPreMatriculaForm(BootstrapFormMixin, forms.Form):

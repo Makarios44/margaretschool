@@ -311,3 +311,14 @@ Para restaurar: `pg_restore --clean --no-owner --dbname "$DATABASE_URL" margaret
 - **Aprovação:** a secretaria abre a solicitação (aviso “Rematrícula”), define turma e valores e aprova. O sistema cria a matrícula do tipo rematrícula e atualiza o cadastro do aluno e do responsável com o que a família enviou.
 - **Avisos:** toda solicitação (matrícula nova ou rematrícula) gera (1) selo vermelho no menu “Pré-matrículas” e um aviso na tela da equipe logada, atualizado a cada minuto sem recarregar, e (2) e-mail para todos os administradores ativos que tenham e-mail cadastrado (precisa do e-mail configurado — veja a seção anterior).
 - **Portal da família desligado:** a home e o menu não mostram mais “Portal da família”/“Entrar” (há só “Acesso da equipe” no rodapé) e contas sem acesso de equipe não conseguem entrar. Para religar: variável `DJANGO_PORTAL_FAMILIA=1`.
+
+## Matrícula online em etapas
+
+O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para celular): criança → responsável → endereço e saúde → contato de emergência → revisão. Cada etapa só avança com os dados essenciais corretos (CPF com dígitos verificadores, telefone com DDD, e-mail, endereço, contato de emergência, pergunta de saúde). O CEP preenche o endereço (ViaCEP). O que a família digita fica guardado só na aba do navegador até enviar. Ao final a família recebe um número de pedido (ex.: `MS2027-00012`) e, se informou e-mail, uma confirmação. Sem JavaScript o formulário continua funcionando em uma página só.
+
+## Domínio próprio (margaretschool.com.br)
+
+1. Railway → Settings → Networking → *Custom Domain*: adicione `margaretschool.com.br` e `www.margaretschool.com.br` e crie no provedor do domínio os registros DNS que a Railway mostrar (CNAME/ALIAS).
+2. Variáveis: `DJANGO_ALLOWED_HOSTS=margaretschool.com.br,www.margaretschool.com.br`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://margaretschool.com.br,https://www.margaretschool.com.br` e `DJANGO_CANONICAL_HOST=margaretschool.com.br` (quem entra por www é redirecionado ao endereço sem www).
+3. E-mail pelo domínio: no Resend, verifique `margaretschool.com.br` (registros SPF/DKIM no DNS) e use `DEFAULT_FROM_EMAIL=Margaret School <nao-responda@margaretschool.com.br>`.
+4. Google: cadastre o site no Search Console e envie `https://margaretschool.com.br/sitemap.xml`. Só a página inicial, avisos, galeria e calendário públicos são indexáveis; o resto recebe `noindex`.

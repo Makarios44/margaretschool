@@ -3,6 +3,7 @@
 {% block title %}{{ escola.nome|default:"Margaret School" }}{% endblock %}
 
 {% block content %}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"School","name":"{{ escola.nome|default:'Margaret School'|escapejs }}","description":"{{ escola.apresentacao|escapejs }}","telephone":"{{ escola.telefone|escapejs }}","url":"{{ request.scheme }}://{{ request.get_host }}/","address":{"@type":"PostalAddress","streetAddress":"{{ escola.endereco|escapejs }}","addressLocality":"{{ escola.cidade|escapejs }}","addressCountry":"BR"}}</script>
 {% if user.is_staff %}
 <div class="barra-equipe"><div class="container py-2 d-flex flex-wrap align-items-center">
   <span>Você é da equipe:</span>

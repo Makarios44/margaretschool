@@ -1,69 +1,108 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Pré-matrícula online | Margaret School{% endblock %}
+{% block title %}{% if link.e_rematricula %}Rematrícula online{% else %}Matrícula online{% endif %} | Margaret School{% endblock %}
 {% block content %}
-<section class="container py-4" style="max-width:900px">
-  <div class="text-center mb-4">
-    <img src="{% static 'img/logo-doc.png' %}" alt="Margaret School" width="120" height="112" style="object-fit:contain">
-    <h1 class="page-title mt-2">{% if link.e_rematricula %}Rematrícula online{% else %}Pré-matrícula online{% endif %}</h1>
-    <p class="mb-0">Ano letivo {{ link.ano_letivo.ano }} · {% if link.e_rematricula %}confira e atualize os dados abaixo para renovar a matrícula{% else %}preencha os dados para a análise da secretaria{% endif %}.</p>
+<link rel="stylesheet" href="{% static 'css/matricula.css' %}">
+<section class="container py-3 py-md-4 wiz-wrap">
+  <div class="text-center mb-3">
+    <img src="{% static 'img/logo-doc.png' %}" alt="Margaret School" width="96" height="90" style="object-fit:contain">
+    <h1 class="page-title mt-2 mb-1">{% if link.e_rematricula %}Rematrícula {{ link.ano_letivo.ano }}{% else %}Matrícula {{ link.ano_letivo.ano }}{% endif %}</h1>
+    <p class="mb-0 text-secondary">
+      {% if link.e_rematricula %}Confira os dados de <strong>{{ form.aluno.nome }}</strong> e atualize o que mudou.{% else %}Leva cerca de 5 minutos. Você pode fazer pelo celular.{% endif %}
+    </p>
   </div>
-  <form method="post" novalidate>{% csrf_token %}
+
+  <form method="post" id="matricula-form" novalidate data-chave="{{ link.token|slice:':12' }}">{% csrf_token %}
+    <div class="wiz-topo" id="wiz-topo" hidden>
+      <div class="d-flex justify-content-between align-items-baseline">
+        <strong id="wiz-passo" aria-live="polite"></strong>
+        <span class="text-secondary small" id="wiz-nome"></span>
+      </div>
+      <div class="progress mt-2" role="progressbar" aria-label="Progresso da matrícula" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" id="wiz-barra" style="width:0"></div></div>
+    </div>
+
     {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
-    {% if form.errors %}<div class="alert alert-danger" role="alert">Revise os campos destacados e envie de novo.</div>{% endif %}
+    {% if form.errors %}<div class="alert alert-danger" role="alert" id="wiz-erro-geral"><strong>Falta pouco!</strong> Revise os campos destacados em vermelho e envie de novo.</div>{% endif %}
 
-    <fieldset class="panel">
-      <legend>Dados da criança</legend>
+    <fieldset class="panel wiz-step" data-titulo="A criança">
+      <legend>1. A criança</legend>
       <div class="row g-3">
-        {% include "partials/field.html" with field=form.nome_crianca col="col-md-8" %}
-        {% include "partials/field.html" with field=form.data_nascimento col="col-md-4" %}
-        {% include "partials/field.html" with field=form.sexo col="col-md-4" %}
-        {% include "partials/field.html" with field=form.naturalidade col="col-md-4" %}
-        {% include "partials/field.html" with field=form.certidao_nascimento col="col-md-4" %}
-        {% include "partials/field.html" with field=form.endereco col="col-md-6" %}
-        {% include "partials/field.html" with field=form.bairro col="col-md-3" %}
-        {% include "partials/field.html" with field=form.cidade col="col-md-3" %}
-        {% include "partials/field.html" with field=form.alergias col="col-12" %}
-        {% include "partials/field.html" with field=form.observacoes_cuidado col="col-12" %}
+        {% include "partials/field.html" with field=form.nome_crianca col="col-12" %}
+        {% include "partials/field.html" with field=form.data_nascimento col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.sexo col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.turma_desejada col="col-12" %}
+        {% include "partials/field.html" with field=form.naturalidade col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.certidao_nascimento col="col-sm-6" %}
       </div>
     </fieldset>
 
-    <fieldset class="panel">
-      <legend>Responsável</legend>
+    <fieldset class="panel wiz-step" data-titulo="Responsável">
+      <legend>2. Responsável</legend>
       <div class="row g-3">
-        {% include "partials/field.html" with field=form.nome_responsavel col="col-md-8" %}
-        {% include "partials/field.html" with field=form.parentesco col="col-md-4" %}
-        {% include "partials/field.html" with field=form.cpf_responsavel col="col-md-4" %}
-        {% include "partials/field.html" with field=form.telefone col="col-md-4" %}
-        {% include "partials/field.html" with field=form.email col="col-md-4" %}
-        {% include "partials/field.html" with field=form.profissao col="col-md-6" %}
-        {% include "partials/field.html" with field=form.responsavel_legal col="col-md-3" %}
-        {% include "partials/field.html" with field=form.responsavel_financeiro col="col-md-3" %}
+        {% include "partials/field.html" with field=form.nome_responsavel col="col-12" %}
+        {% include "partials/field.html" with field=form.parentesco col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.cpf_responsavel col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.telefone col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.email col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.profissao col="col-12" %}
+        {% include "partials/field.html" with field=form.responsavel_financeiro col="col-12" %}
+        {% include "partials/field.html" with field=form.responsavel_legal col="col-12" %}
       </div>
     </fieldset>
 
-    <fieldset class="panel">
-      <legend>Contato de emergência</legend>
-      <p class="form-text">Outra pessoa que a escola possa chamar se não conseguir falar com o responsável.</p>
+    <fieldset class="panel wiz-step" data-titulo="Endereço e saúde">
+      <legend>3. Endereço e saúde</legend>
       <div class="row g-3">
-        {% include "partials/field.html" with field=form.contato_emergencia_nome col="col-md-6" %}
-        {% include "partials/field.html" with field=form.contato_emergencia_parentesco col="col-md-3" %}
-        {% include "partials/field.html" with field=form.contato_emergencia_telefone col="col-md-3" %}
+        {% include "partials/field.html" with field=form.cep col="col-sm-5" %}
+        {% include "partials/field.html" with field=form.endereco col="col-12" %}
+        {% include "partials/field.html" with field=form.bairro col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.cidade col="col-sm-6" %}
+        <div class="col-12">
+          <div class="form-label fw-bold" id="rotulo-cuidados">{{ form.tem_cuidados.label }} <span class="text-danger" aria-hidden="true">*</span></div>
+          <div role="radiogroup" aria-labelledby="rotulo-cuidados" class="d-flex gap-4">
+            {% for r in form.tem_cuidados %}<div class="form-check form-check-lg">{{ r.tag }}<label class="form-check-label" for="{{ r.id_for_label }}">{{ r.choice_label }}</label></div>{% endfor %}
+          </div>
+          {% for e in form.tem_cuidados.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="col-12" id="bloco-cuidados" hidden>
+          <div class="row g-3">
+            {% include "partials/field.html" with field=form.alergias col="col-12" %}
+            {% include "partials/field.html" with field=form.observacoes_cuidado col="col-12" %}
+          </div>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="panel wiz-step" data-titulo="Contato de emergência">
+      <legend>4. Contato de emergência</legend>
+      <p class="form-text mt-0">Outra pessoa, além de você, que a escola possa chamar se acontecer algo.</p>
+      <div class="row g-3">
+        {% include "partials/field.html" with field=form.contato_emergencia_nome col="col-12" %}
+        {% include "partials/field.html" with field=form.contato_emergencia_parentesco col="col-sm-6" %}
+        {% include "partials/field.html" with field=form.contato_emergencia_telefone col="col-sm-6" %}
         {% include "partials/field.html" with field=form.contato_pode_buscar col="col-12" %}
+        {% include "partials/field.html" with field=form.observacoes_familia col="col-12" %}
       </div>
     </fieldset>
 
-    <fieldset class="panel">
-      <legend>Preferências e confirmação</legend>
-      <div class="row g-3">
-        {% include "partials/field.html" with field=form.turma_desejada col="col-md-6" %}
-        {% include "partials/field.html" with field=form.observacoes_familia col="col-12" %}
+    <fieldset class="panel wiz-step" data-titulo="Revisar e enviar" data-revisao>
+      <legend>5. Revise e envie</legend>
+      <div id="wiz-resumo" class="wiz-resumo"></div>
+      <div class="row g-3 mt-1">
         {% include "partials/field.html" with field=form.confirmar_dados col="col-12" %}
       </div>
-      <div class="care-box mt-3" role="note">Os dados serão usados pela escola apenas para analisar esta solicitação. Informe só o necessário. A matrícula só é efetivada depois da análise e da aprovação da secretaria.</div>
+      <div class="care-box mt-3" role="note">
+        {% if link.e_rematricula %}Depois de enviar, a secretaria confere e confirma a rematrícula.{% else %}Depois de enviar, a secretaria analisa e entra em contato para confirmar a vaga, os valores e a forma de pagamento.{% endif %}
+        Usamos seus dados só para a matrícula.
+      </div>
     </fieldset>
 
-    <div class="d-grid d-md-flex justify-content-md-end"><button type="submit" class="btn btn-primary btn-lg">{% if link.e_rematricula %}Enviar rematrícula{% else %}Enviar pré-matrícula{% endif %}</button></div>
+    <div class="wiz-botoes" id="wiz-botoes">
+      <button type="button" class="btn btn-outline-primary btn-lg" id="wiz-voltar" hidden>Voltar</button>
+      <button type="button" class="btn btn-primary btn-lg" id="wiz-proximo" hidden>Continuar</button>
+      <button type="submit" class="btn btn-primary btn-lg" id="wiz-enviar">{% if link.e_rematricula %}Enviar rematrícula{% else %}Enviar matrícula{% endif %}</button>
+    </div>
   </form>
 </section>
+<script src="{% static 'js/matricula.js' %}"></script>
 {% endblock %}
