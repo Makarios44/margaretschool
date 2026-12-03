@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Matrícula online {{ ano.ano }} | Margaret School{% endblock %}
+{% block content %}
+<section class="container py-4 py-md-5" style="max-width:820px">
+  <div class="text-center mb-4">
+    <h1 class="page-title mb-1">Matrícula {% if ano %}{{ ano.ano }}{% endif %}</h1>
+    <p class="mb-0 text-secondary">Escolha a turma e preencha os dados em cerca de 5 minutos, pelo celular ou computador.</p>
+  </div>
+  {% if messages %}{% for m in messages %}<div class="alert alert-{{ m.tags|default:'info' }}" role="alert">{{ m }}</div>{% endfor %}{% endif %}
+
+  {% if not regras.aberta or not ano %}
+    <div class="panel text-center">
+      <h2 class="h5">Matrículas online encerradas no momento</h2>
+      <p class="mb-3">Para se matricular ou saber de novas vagas, fale diretamente com a escola.</p>
+      {% include "pre_matriculas/_contato_escola.html" %}
+    </div>
+  {% else %}
+    {% if taxa > 0 %}
+    <div class="care-box mb-3" role="note">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      A matrícula pelo site tem taxa de <strong>R$ {{ taxa|floatformat:2 }}</strong>, paga por PIX ao final do pedido.
+      A vaga fica reservada por {{ regras.reserva_horas }} hora{{ regras.reserva_horas|pluralize }} para você pagar.
+    </div>
+    {% endif %}
+    <div class="row g-3">
+      {% for item in turmas %}
+      <div class="col-md-6">
+        <div class="panel h-100 d-flex flex-column">
+          <h2 class="h5 mb-1">{{ item.turma.nome }}</h2>
+          <p class="text-secondary mb-2">{{ item.turma.get_turno_display }} · {{ item.turma.get_etapa_display }}</p>
+          {% if item.disponivel %}
+            <p class="mb-3">{% if item.restantes is None %}<span class="badge-ok">Vagas disponíveis</span>{% else %}<span class="badge-ok">{{ item.restantes }} vaga{{ item.restantes|pluralize }}</span>{% endif %}</p>
+            <form method="post" class="mt-auto">{% csrf_token %}<input type="hidden" name="turma" value="{{ item.turma.pk }}">
+              <button class="btn btn-primary w-100" type="submit">Fazer matrícula</button></form>
+          {% else %}
+            <p class="mb-3"><span class="badge-alert">Indisponível</span></p>
+            <p class="small text-secondary mt-auto mb-0">{{ regras.mensagem_sem_vagas }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12"><div class="panel text-center">Ainda não há turmas abertas para matrícula. Fale com a escola.</div></div>
+      {% endfor %}
+    </div>
+    {% if turmas and not algum_disponivel %}
+    <div class="panel text-center mt-3">
+      <p class="mb-3"><strong>{{ regras.mensagem_sem_vagas }}</strong></p>
+      {% include "pre_matriculas/_contato_escola.html" %}
+    </div>
+    {% elif turmas %}
+    <p class="text-center text-secondary small mt-3">Precisa de ajuda ou a turma desejada está indisponível? Fale com a escola: <strong>{{ escola.telefone }}</strong>.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

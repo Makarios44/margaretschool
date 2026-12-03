@@ -16,6 +16,10 @@ from core.mixins import staff_required
 from financeiro.models import Cobranca
 from matriculas.models import AnoLetivo, Matricula
 
+from administracao import configuracao
+from matriculas.models import Turma
+
+from . import pix, vagas
 from .avisos import confirmar_para_familia, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, SolicitacaoPreMatriculaForm
 from .models import LinkPreMatricula, SolicitacaoPreMatricula
@@ -32,14 +36,25 @@ def _url_publica(request, link):
 def criar_link(request):
     if request.method == "POST":
         ano = get_object_or_404(AnoLetivo, pk=request.POST.get("ano_letivo"))
+        bruto = request.POST.get("valor_taxa", "").strip().replace(",", ".")
+        try:
+            valor = Decimal(bruto).quantize(Decimal("0.01")) if bruto else None
+            if valor is not None and not (0 <= valor <= 100000):
+                raise ArithmeticError
+        except (ArithmeticError, ValueError):  # Decimal inválido levanta InvalidOperation (um ArithmeticError)
+            messages.error(request, "Valor da taxa inválido. Use números, como 150 ou 150,00.")
+            return redirect("pre_matricula_criar_link")
         link = LinkPreMatricula.objects.create(
             ano_letivo=ano,
             criado_por=request.user,
             expira_em=timezone.now() + timedelta(days=14),
             observacoes_internas=request.POST.get("observacoes_internas", "")[:250],
+            ignora_vagas=request.POST.get("vaga_extra") == "on",
+            valor_taxa=valor,
         )
         return render(request, "pre_matriculas/link_criado.html", {"link": link, "url": _url_publica(request, link)})
-    return render(request, "pre_matriculas/criar_link.html", {"anos": AnoLetivo.objects.order_by("-ano")})
+    return render(request, "pre_matriculas/criar_link.html", {
+        "anos": AnoLetivo.objects.order_by("-ano"), "taxa_padrao": configuracao.matricula_online()["taxa"]})
 
 
 @staff_required
@@ -80,7 +95,9 @@ def novas_json(request):
 @staff_required
 def lista_links(request):
     """Links gerados: dá para copiar de novo os que aguardam a família e desativar enviados por engano."""
-    pagina = Paginator(LinkPreMatricula.objects.select_related("ano_letivo", "criado_por"), 25).get_page(
+    pagina = Paginator(
+        LinkPreMatricula.objects.select_related("ano_letivo", "criado_por")
+        .exclude(origem=LinkPreMatricula.Origem.SITE, usado_em__isnull=True), 25).get_page(
         request.GET.get("page"))
     for link in pagina:
         link.url = _url_publica(request, link) if link.valido else ""
@@ -100,34 +117,117 @@ def desativar_link(request, pk):
     return redirect("pre_matricula_links")
 
 
+# ---------- matrícula pelo site (família) ----------
+@require_http_methods(["GET", "POST"])
+def matricula_online(request):
+    """Página pública: mostra as turmas com vagas e, ao escolher uma, abre o formulário."""
+    regras = configuracao.matricula_online()
+    ano = vagas.ano_das_matriculas()
+    turmas = vagas.turmas_do_ano(ano) if ano and regras["aberta"] else []
+    if request.method == "POST" and ano and regras["aberta"]:
+        turma = get_object_or_404(Turma, pk=request.POST.get("turma") or 0, ano_letivo=ano)
+        if not vagas.tem_vaga(turma):
+            messages.error(request, "Esta turma acabou de ficar sem vagas. Consulte a escola.")
+            return redirect("matricula_online")
+        link = LinkPreMatricula.objects.create(
+            ano_letivo=ano, origem=LinkPreMatricula.Origem.SITE, expira_em=timezone.now() + timedelta(days=7))
+        return redirect(f"{reverse('pre_matricula_publica', args=[link.token])}?turma={turma.pk}")
+    return render(request, "pre_matriculas/matricula_online.html", {
+        "ano": ano, "regras": regras, "turmas": turmas,
+        "algum_disponivel": any(t["disponivel"] for t in turmas),
+        "taxa": regras["taxa"],
+    })
+
+
+def _contexto_pagamento(solicitacao):
+    """Dados para a família pagar: valor, prazo e PIX copia e cola com QR Code (se a escola cadastrou a chave)."""
+    if not solicitacao.aguardando_pagamento:
+        return None
+    regras = configuracao.matricula_online()
+    contexto = {"valor": solicitacao.taxa_valor, "expira_em": solicitacao.reserva_expira_em}
+    if regras["pix_chave"]:
+        codigo = pix.codigo_pix(
+            regras["pix_chave"], solicitacao.taxa_valor,
+            regras["pix_beneficiario"] or configuracao.escola()["nome"], regras["pix_cidade"] or "Pipa",
+            solicitacao.protocolo)
+        contexto.update(copia_e_cola=codigo, qr=pix.qr_svg(codigo))
+    return contexto
+
+
+@require_http_methods(["GET"])
+def pedido_publico(request, token):
+    """A família volta aqui (pelo link do e-mail ou do WhatsApp) para ver o protocolo e pagar a taxa."""
+    link = get_object_or_404(LinkPreMatricula.objects.select_related("ano_letivo"), token=token)
+    solicitacao = SolicitacaoPreMatricula.objects.filter(link=link).select_related("link__ano_letivo", "turma_desejada").first()
+    if solicitacao is None:
+        return redirect("pre_matricula_publica", token=token)
+    reserva_perdida = False
+    if solicitacao.aguardando_pagamento and not solicitacao.reserva_ativa and solicitacao.status in (Status.RECEBIDA, Status.EM_ANALISE):
+        with transaction.atomic():  # prazo vencido: renova se ainda houver vaga, senão avisa
+            turma = solicitacao.turma_desejada
+            if turma:
+                Turma.objects.select_for_update().get(pk=turma.pk)
+            if turma is None or vagas.tem_vaga(turma) or solicitacao.link.ignora_vagas:
+                solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
+                solicitacao.save(update_fields=["reserva_expira_em"])
+            else:
+                reserva_perdida = True
+    return render(request, "pre_matriculas/enviado.html", {
+        "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao), "reserva_perdida": reserva_perdida})
+
+
 # ---------- formulário público (família) ----------
+def _preparar_cobranca(solicitacao, link):
+    taxa = link.taxa_efetiva
+    if taxa > 0:
+        solicitacao.taxa_valor = taxa
+        solicitacao.pagamento_status = SolicitacaoPreMatricula.Pagamento.PENDENTE
+        solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
+
+
 @require_http_methods(["GET", "POST"])
 def formulario_publico(request, token):
     link = get_object_or_404(LinkPreMatricula.objects.select_related("ano_letivo"), token=token)
     if not link.valido:
         return render(request, "pre_matriculas/link_indisponivel.html", status=410)
     aluno = link.aluno if link.e_rematricula else None
+    site = link.origem == LinkPreMatricula.Origem.SITE
+    opcoes = {"ano_letivo": link.ano_letivo, "aluno": aluno, "ignora_vagas": link.ignora_vagas, "exigir_turma": site}
     if request.method == "POST":
-        form = SolicitacaoPreMatriculaForm(request.POST, ano_letivo=link.ano_letivo, aluno=aluno)
+        form = SolicitacaoPreMatriculaForm(request.POST, **opcoes)
         if form.is_valid():
+            lotada = False
             try:
                 with transaction.atomic():
                     link = LinkPreMatricula.objects.select_for_update().get(pk=link.pk)
                     if not link.valido:
                         return render(request, "pre_matriculas/link_indisponivel.html", status=410)
-                    solicitacao = form.save(commit=False)
-                    solicitacao.link = link
-                    solicitacao.save()
-                    link.usado_em = timezone.now()
-                    link.save(update_fields=["usado_em"])
+                    turma = form.cleaned_data.get("turma_desejada")
+                    if turma and not form.ignora_vagas:
+                        Turma.objects.select_for_update().get(pk=turma.pk)  # duas famílias não levam a mesma última vaga
+                        lotada = not vagas.tem_vaga(turma)
+                    if not lotada:
+                        solicitacao = form.save(commit=False)
+                        solicitacao.link = link
+                        _preparar_cobranca(solicitacao, link)
+                        solicitacao.save()
+                        link.usado_em = timezone.now()
+                        link.save(update_fields=["usado_em"])
             except IntegrityError:  # duas pessoas enviaram ao mesmo tempo com o mesmo link
                 return render(request, "pre_matriculas/link_indisponivel.html", status=410)
-            notificar_solicitacao(request, solicitacao)
-            confirmar_para_familia(solicitacao)
-            return render(request, "pre_matriculas/enviado.html", {"solicitacao": solicitacao})
+            if lotada:
+                form.add_error("turma_desejada", "Esta turma acabou de ficar sem vagas. Escolha outra ou consulte a escola.")
+            else:
+                notificar_solicitacao(request, solicitacao)
+                confirmar_para_familia(solicitacao, request)
+                return render(request, "pre_matriculas/enviado.html", {
+                    "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao)})
     else:
-        form = SolicitacaoPreMatriculaForm(ano_letivo=link.ano_letivo, aluno=aluno)
-    return render(request, "pre_matriculas/formulario.html", {"form": form, "link": link})
+        inicial = {}
+        if request.GET.get("turma", "").isdigit():
+            inicial["turma_desejada"] = int(request.GET["turma"])
+        form = SolicitacaoPreMatriculaForm(**opcoes, initial=inicial)
+    return render(request, "pre_matriculas/formulario.html", {"form": form, "link": link, "taxa": link.taxa_efetiva})
 
 
 # ---------- análise (equipe) ----------
@@ -249,6 +349,17 @@ def analisar_solicitacao(request, pk):
             solicitacao.save(update_fields=["status"])
             messages.success(request, "Solicitação marcada como em análise.")
         return redirect("pre_matricula_analisar", pk=pk)
+    if acao in ("confirmar_pagamento", "dispensar_taxa") and solicitacao.aguardando_pagamento:
+        Pag = SolicitacaoPreMatricula.Pagamento
+        if acao == "confirmar_pagamento":
+            solicitacao.pagamento_status, solicitacao.pago_em, solicitacao.pagamento_forma = Pag.PAGO, timezone.now(), "pix"
+            aviso = "Pagamento confirmado. A vaga está garantida para esta família."
+        else:
+            solicitacao.pagamento_status, solicitacao.taxa_valor, solicitacao.reserva_expira_em = Pag.NAO_EXIGIDO, 0, None
+            aviso = "Taxa dispensada para esta família."
+        solicitacao.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma", "taxa_valor", "reserva_expira_em"])
+        messages.success(request, aviso)
+        return redirect("pre_matricula_analisar", pk=pk)
     if acao == "rejeitar":
         solicitacao.status = Status.REJEITADA
         solicitacao.observacoes_secretaria = request.POST.get("observacoes_secretaria", "")
@@ -269,8 +380,12 @@ def analisar_solicitacao(request, pk):
             turma = d["turma"]
             if turma.ano_letivo_id != ano.pk:
                 form.add_error("turma", "A turma deve pertencer ao ano letivo do link.")
-            elif turma.vagas is not None and turma.ocupacao >= turma.vagas:
+            elif (turma.vagas is not None and turma.ocupacao >= turma.vagas
+                  and not solicitacao.link.ignora_vagas):
                 form.add_error("turma", "Esta turma não possui vagas disponíveis.")
+            elif solicitacao.aguardando_pagamento and not request.POST.get("aprovar_sem_pagamento"):
+                form.add_error(None, "A taxa de matrícula ainda não foi paga. Confirme o pagamento acima, "
+                                     "dispense a taxa ou marque que quer aprovar mesmo assim.")
             elif existente and not d["usar_aluno_existente"]:
                 form.add_error(None, f"Já existe um aluno com este nome e data de nascimento ({existente.nome}). "
                                      "Marque \"Usar o cadastro existente\" para só criar a matrícula, "

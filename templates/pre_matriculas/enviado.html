@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Pedido enviado | Margaret School{% endblock %}
 {% block content %}
 <section class="container py-4 py-md-5" style="max-width:680px">
@@ -8,16 +9,37 @@
     <p class="mb-3">Recebemos os dados de <strong>{{ solicitacao.nome_crianca }}</strong>.</p>
     <p class="mb-1 text-secondary">Número do seu pedido</p>
     <p class="display-6 fw-bold mb-4" style="color:#007CFC" id="protocolo">{{ solicitacao.protocolo }}</p>
+    {% if reserva_perdida %}
+    <div class="alert alert-warning text-start" role="alert"><strong>O prazo da reserva terminou e a turma está sem vagas.</strong> Fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong> informando o número do pedido.</div>
+    {% elif pagamento %}
+    <div class="text-start mb-4 p-3" style="border:2px solid #01C058;border-radius:14px" id="pagamento">
+      <h2 class="h5 mb-1">Pague a taxa de matrícula</h2>
+      <p class="mb-2">Valor: <strong class="fs-4">R$ {{ pagamento.valor|floatformat:2 }}</strong><br>
+        <span class="text-secondary">Vaga reservada até <strong>{{ pagamento.expira_em|date:"d/m/Y \à\s H:i" }}</strong>. Depois disso ela pode ser oferecida a outra família.</span></p>
+      {% if pagamento.copia_e_cola %}
+      <div class="text-center my-3" style="max-width:240px;margin-inline:auto">{{ pagamento.qr|safe }}</div>
+      <label class="form-label fw-bold" for="pix-codigo">PIX copia e cola</label>
+      <div class="input-group mb-2"><input class="form-control" id="pix-codigo" readonly value="{{ pagamento.copia_e_cola }}">
+        <button class="btn btn-primary copiar-link" type="button" data-link="{{ pagamento.copia_e_cola }}">Copiar</button></div>
+      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código. Depois do pagamento, a secretaria confirma e avisa você.</p>
+      {% else %}
+      <p class="mb-0">A escola vai enviar a chave PIX pelo telefone <strong>{{ solicitacao.telefone }}</strong>. Se preferir, ligue para <strong>{{ escola.telefone }}</strong>.</p>
+      {% endif %}
+    </div>
+    {% elif solicitacao.pagamento_status == "pago" %}
+    <div class="alert alert-success text-start" role="status"><strong>Pagamento confirmado.</strong> A vaga está garantida enquanto a secretaria finaliza a matrícula.</div>
+    {% endif %}
     <div class="text-start mb-3">
       <h2 class="h5">O que acontece agora</h2>
       <ol class="mb-0">
         <li>A secretaria confere os dados.</li>
-        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para confirmar a vaga, os valores e o pagamento.</li>
+        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para combinar os próximos passos{% if pagamento %} e confirmar o pagamento da taxa{% endif %}.</li>
         <li>Depois da confirmação, a matrícula é efetivada.</li>
       </ol>
     </div>
     {% if solicitacao.email %}<p class="small text-secondary">Enviamos uma confirmação para <strong>{{ solicitacao.email }}</strong>. Se não chegar, olhe a caixa de spam.</p>{% endif %}
-    <p class="mb-0 text-secondary">Este aviso não significa que a vaga já está garantida. Dúvidas? Fale com a escola: <strong>{{ escola.telefone }}</strong>.</p>
+    <p class="mb-0 text-secondary">{% if solicitacao.pagamento_status == 'pago' %}Guarde o número do pedido. {% else %}Este aviso não significa que a vaga já está garantida. {% endif %}Dúvidas? Fale com a escola: <strong>{{ escola.telefone }}</strong>.</p>
   </div>
 </section>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/copiar-link.js' %}" defer></script>{% endblock %}

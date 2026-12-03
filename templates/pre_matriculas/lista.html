@@ -24,7 +24,7 @@
           <td>{{ item.nome_responsavel }}<br><small class="text-secondary">{{ item.telefone }}</small></td>
           <td>{{ item.link.ano_letivo.ano }}</td>
           <td>{{ item.enviada_em|date:"d/m/Y H:i" }}</td>
-          <td>{% if item.status == "aprovada" %}<span class="sit sit-ativo">{{ item.get_status_display }}</span>{% elif item.status == "rejeitada" %}<span class="sit sit-cancelado">{{ item.get_status_display }}</span>{% elif item.status == "em_analise" %}<span class="sit sit-transferido">{{ item.get_status_display }}</span>{% else %}<span class="badge-alert">{{ item.get_status_display }}</span>{% endif %}</td>
+          <td>{% if item.status == "aprovada" %}<span class="sit sit-ativo">{{ item.get_status_display }}</span>{% elif item.status == "rejeitada" %}<span class="sit sit-cancelado">{{ item.get_status_display }}</span>{% elif item.status == "em_analise" %}<span class="sit sit-transferido">{{ item.get_status_display }}</span>{% else %}<span class="badge-alert">{{ item.get_status_display }}</span>{% endif %}{% if item.pagamento_status == "pago" %}<br><small class="text-success">Taxa paga</small>{% elif item.pagamento_status == "pendente" %}<br><small class="text-danger">Taxa pendente</small>{% endif %}</td>
           <td class="text-end"><a class="btn btn-sm {% if item.status == 'aprovada' %}btn-outline-primary{% else %}btn-primary{% endif %}" href="{% url 'pre_matricula_analisar' item.pk %}">{% if item.status == "aprovada" %}Ver{% else %}Analisar{% endif %}</a></td>
         </tr>
       {% endfor %}

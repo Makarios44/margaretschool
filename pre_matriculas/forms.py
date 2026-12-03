@@ -7,6 +7,7 @@ from core.forms import BootstrapFormMixin
 from matriculas.models import Turma
 
 from .models import SolicitacaoPreMatricula
+from .vagas import tem_vaga
 from .validadores import cpf_valido, formatar_cpf, formatar_telefone, nome_completo
 
 
@@ -40,7 +41,8 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
             "observacoes_familia": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, ano_letivo=None, aluno=None, **kwargs):
+    def __init__(self, *args, ano_letivo=None, aluno=None, ignora_vagas=False, exigir_turma=False, **kwargs):
+        self.ignora_vagas = ignora_vagas or aluno is not None
         if aluno is not None:  # rematrícula: já traz o que a escola conhece da criança
             inicial = {
                 "nome_crianca": aluno.nome, "data_nascimento": aluno.data_nascimento, "sexo": aluno.sexo,
@@ -67,10 +69,15 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
         ])
         for campo in ("contato_emergencia_nome", "contato_emergencia_parentesco", "contato_emergencia_telefone"):
             self.fields[campo].required = True
-        self.fields["turma_desejada"].required = False
+        self.fields["turma_desejada"].required = exigir_turma
         if ano_letivo:
-            self.fields["turma_desejada"].queryset = Turma.objects.filter(ano_letivo=ano_letivo).order_by("nome", "turno")
-            self.fields["turma_desejada"].help_text = "A preferência será analisada pela secretaria e não garante vaga."
+            turmas = Turma.objects.filter(ano_letivo=ano_letivo).order_by("nome", "turno")
+            if not self.ignora_vagas:  # turma lotada não aparece, a não ser que o link seja de vaga extra
+                turmas = turmas.filter(pk__in=[t.pk for t in turmas if tem_vaga(t)])
+            self.fields["turma_desejada"].queryset = turmas
+            self.fields["turma_desejada"].help_text = (
+                "A preferência será analisada pela secretaria e não garante vaga."
+                if not exigir_turma else "A vaga fica reservada para você quando o pedido é enviado.")
         self.fields["responsavel_legal"].initial = True
         self.fields["responsavel_financeiro"].initial = True
         self._ajustar_campos(aluno)

@@ -43,6 +43,33 @@ class ConfiguracaoEscola(models.Model):
     calendario_municipio = models.CharField("Município do calendário", max_length=80, blank=True,
                                             help_text="Usado para os feriados municipais. Ex.: Natal")
 
+    # Matrícula pelo site
+    matricula_online_aberta = models.BooleanField(
+        "Matrícula online aberta", default=True,
+        help_text="Desmarque para fechar a matrícula pelo site (quem entrar verá a mensagem abaixo).")
+    ano_matriculas = models.ForeignKey(
+        "matriculas.AnoLetivo", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        verbose_name="Ano letivo das matrículas online",
+        help_text="Em branco = o ano letivo marcado como atual.")
+    taxa_matricula_online = models.DecimalField(
+        "Taxa de matrícula online (R$)", max_digits=8, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+        help_text="Cobrada de quem faz a matrícula nova pelo site. Em branco ou 0 = sem cobrança.")
+    reserva_horas = models.PositiveSmallIntegerField(
+        "Horas para pagar e manter a vaga reservada", default=48,
+        validators=[MinValueValidator(1), MaxValueValidator(720)],
+        help_text="Passado esse prazo sem pagamento, a vaga volta a ficar disponível para outras famílias.")
+    mensagem_sem_vagas = models.CharField(
+        "Aviso quando não há vagas", max_length=200, blank=True,
+        help_text="Em branco = \"Vagas esgotadas no momento. Consulte diretamente a escola.\"")
+    pix_chave = models.CharField(
+        "Chave PIX da escola", max_length=100, blank=True,
+        help_text="CPF/CNPJ (só números), e-mail, telefone (+55…) ou chave aleatória. Gera o QR Code e o PIX copia e cola.")
+    pix_beneficiario = models.CharField("Nome do recebedor no PIX", max_length=25, blank=True,
+                                        help_text="Até 25 letras, como no banco. Em branco = nome da escola.")
+    pix_cidade = models.CharField("Cidade do recebedor no PIX", max_length=15, blank=True,
+                                  help_text="Até 15 letras, sem acento. Em branco = Pipa.")
+
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:

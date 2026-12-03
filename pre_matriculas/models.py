@@ -1,5 +1,6 @@
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
@@ -21,12 +22,22 @@ class LinkPreMatricula(models.Model):
         NOVA = "nova", "Matrícula nova"
         REMATRICULA = "rematricula", "Rematrícula"
 
+    class Origem(models.TextChoices):
+        EQUIPE = "equipe", "Gerado pela equipe"
+        SITE = "site", "Matrícula pelo site"
+
     tipo = models.CharField(max_length=12, choices=Tipo.choices, default=Tipo.NOVA)
     # Só nos links de rematrícula: o aluno que já está cadastrado.
     aluno = models.ForeignKey(Aluno, null=True, blank=True, on_delete=models.PROTECT, related_name="links_rematricula")
     token = models.CharField(max_length=64, unique=True, default=gerar_token, editable=False)
     ano_letivo = models.ForeignKey(AnoLetivo, on_delete=models.PROTECT, related_name="links_pre_matricula")
-    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="links_pre_matricula_criados")
+    criado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="links_pre_matricula_criados")
+    origem = models.CharField(max_length=10, choices=Origem.choices, default=Origem.EQUIPE)
+    # Vaga extra: a família consegue enviar mesmo com a turma lotada.
+    ignora_vagas = models.BooleanField(default=False)
+    # Taxa específica deste link. Em branco = a taxa padrão da escola (só matrícula nova); 0 = isenta.
+    valor_taxa = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
     expira_em = models.DateTimeField(default=expiracao_padrao)
     usado_em = models.DateTimeField(null=True, blank=True)
@@ -44,6 +55,17 @@ class LinkPreMatricula(models.Model):
     @property
     def e_rematricula(self):
         return self.tipo == self.Tipo.REMATRICULA
+
+    @property
+    def taxa_efetiva(self):
+        """Quanto será cobrado de quem usar este link."""
+        from administracao import configuracao
+
+        if self.valor_taxa is not None:
+            return self.valor_taxa
+        if self.e_rematricula:
+            return Decimal("0.00")
+        return configuracao.matricula_online()["taxa"]
 
     @property
     def valido(self):
@@ -72,7 +94,18 @@ class SolicitacaoPreMatricula(models.Model):
         APROVADA = "aprovada", "Aprovada"
         REJEITADA = "rejeitada", "Rejeitada"
 
+    class Pagamento(models.TextChoices):
+        NAO_EXIGIDO = "nao_exigido", "Sem cobrança"
+        PENDENTE = "pendente", "Aguardando pagamento"
+        PAGO = "pago", "Pago"
+
     link = models.OneToOneField(LinkPreMatricula, on_delete=models.PROTECT, related_name="solicitacao")
+    taxa_valor = models.DecimalField("Taxa de matrícula (R$)", max_digits=8, decimal_places=2, default=0)
+    pagamento_status = models.CharField(max_length=12, choices=Pagamento.choices, default=Pagamento.NAO_EXIGIDO)
+    pago_em = models.DateTimeField(null=True, blank=True)
+    pagamento_forma = models.CharField(max_length=20, blank=True)
+    # Enquanto o pagamento está pendente, a vaga fica reservada até este momento.
+    reserva_expira_em = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.RECEBIDA)
     enviada_em = models.DateTimeField(auto_now_add=True)
 
@@ -114,6 +147,14 @@ class SolicitacaoPreMatricula(models.Model):
     observacoes_secretaria = models.TextField(blank=True)
     aluno_criado = models.ForeignKey(Aluno, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_pre_matricula")
     matricula_criada = models.ForeignKey(Matricula, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_origem")
+
+    @property
+    def reserva_ativa(self):
+        return bool(self.reserva_expira_em and self.reserva_expira_em > timezone.now())
+
+    @property
+    def aguardando_pagamento(self):
+        return self.pagamento_status == self.Pagamento.PENDENTE
 
     @property
     def protocolo(self):

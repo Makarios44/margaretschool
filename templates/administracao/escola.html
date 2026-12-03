@@ -36,6 +36,19 @@
         {% include "partials/field.html" with field=form.secretario_ato col="col-md-6" %}
       </div>
     </fieldset>
+    <fieldset class="panel"><legend>Matrícula pelo site</legend>
+      <p class="form-text">Página pública <strong>/matricula/</strong>: a família escolhe a turma, preenche os dados e paga a taxa por PIX. O limite de vagas vem de <a href="{% url 'adm_turmas' %}">Turmas</a>; turma sem número de vagas não tem limite.</p>
+      <div class="row g-3">
+        <div class="col-12"><div class="form-check">{{ form.matricula_online_aberta }}<label class="form-check-label" for="{{ form.matricula_online_aberta.id_for_label }}">{{ form.matricula_online_aberta.label }}</label></div><div class="form-text">{{ form.matricula_online_aberta.help_text }}</div></div>
+        {% include "partials/field.html" with field=form.ano_matriculas col="col-md-4" %}
+        {% include "partials/field.html" with field=form.taxa_matricula_online col="col-md-4" %}
+        {% include "partials/field.html" with field=form.reserva_horas col="col-md-4" %}
+        {% include "partials/field.html" with field=form.mensagem_sem_vagas col="col-12" %}
+        {% include "partials/field.html" with field=form.pix_chave col="col-md-6" %}
+        {% include "partials/field.html" with field=form.pix_beneficiario col="col-md-3" %}
+        {% include "partials/field.html" with field=form.pix_cidade col="col-md-3" %}
+      </div>
+    </fieldset>
     <fieldset class="panel"><legend>Multa e juros</legend>
       <p class="form-text">Em uso agora: multa de <strong>{{ atual.multa }}%</strong> e juros de <strong>{{ atual.juros }}%</strong> ao mês. Mantenha igual ao que consta no contrato.</p>
       <div class="row g-3">

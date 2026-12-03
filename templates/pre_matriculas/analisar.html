@@ -59,11 +59,29 @@
             Se for a mesma criança, marque <em>Usar o cadastro existente</em> abaixo (cria só a matrícula). Se não, rejeite a solicitação.
           </div>
         {% endif %}
+        {% if solicitacao.taxa_valor > 0 or solicitacao.pagamento_status != "nao_exigido" %}
+        <div class="panel mb-3">
+          <h2 class="panel-title">Taxa de matrícula online</h2>
+          <p class="mb-2">R$ {{ solicitacao.taxa_valor|floatformat:2 }} —
+            {% if solicitacao.pagamento_status == "pago" %}<span class="badge-ok">Paga em {{ solicitacao.pago_em|date:"d/m/Y H:i" }}</span>
+            {% elif solicitacao.reserva_ativa %}<span class="badge-alert">Aguardando pagamento</span> · vaga reservada até {{ solicitacao.reserva_expira_em|date:"d/m H:i" }}
+            {% else %}<span class="badge-alert">Aguardando pagamento</span> · <strong>reserva vencida</strong> (a vaga já pode ter sido liberada){% endif %}</p>
+          {% if solicitacao.pagamento_status == "pendente" %}
+          <div class="d-flex flex-wrap gap-2">
+            <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="confirmar_pagamento"><button class="btn btn-success" type="submit">Confirmar pagamento recebido</button></form>
+            <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dispensar_taxa"><button class="btn btn-outline-primary" type="submit">Dispensar a taxa</button></form>
+          </div>
+          <p class="form-text mb-0 mt-2">Confira o PIX no extrato do banco (identificador {{ solicitacao.protocolo }}) antes de confirmar.</p>
+          {% elif solicitacao.pagamento_status == "pago" %}<p class="form-text mb-0">Já paga: não repita esse valor no campo <em>Taxa de matrícula</em> abaixo.</p>{% endif %}
+        </div>
+        {% endif %}
+        {% if solicitacao.link.ignora_vagas %}<div class="care-box mb-3" role="note"><strong>Vaga extra:</strong> este link foi liberado mesmo com a turma lotada.</div>{% endif %}
         <div class="panel">
           <h2 class="panel-title">Aprovar e efetivar matrícula</h2>
           <p class="form-text">Ao aprovar, o sistema cria o aluno, o responsável, o contato de emergência, a matrícula e, se a taxa for maior que zero, a cobrança em aberto. As mensalidades são geradas depois, na matrícula.</p>
           <form method="post" novalidate>{% csrf_token %}
             {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            {% if solicitacao.pagamento_status == "pendente" %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="aprovar_sem_pagamento" id="aprovar_sem_pagamento"><label class="form-check-label" for="aprovar_sem_pagamento">Aprovar mesmo sem a taxa paga</label></div>{% endif %}
             <div class="row g-3">
               {% include "partials/field.html" with field=form.turma col="col-12" %}
               {% if not rematricula %}{% include "partials/field.html" with field=form.tipo col="col-md-6" %}{% endif %}

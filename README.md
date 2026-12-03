@@ -322,3 +322,13 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 2. Variáveis: `DJANGO_ALLOWED_HOSTS=margaretschool.com.br,www.margaretschool.com.br`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://margaretschool.com.br,https://www.margaretschool.com.br` e `DJANGO_CANONICAL_HOST=margaretschool.com.br` (quem entra por www é redirecionado ao endereço sem www).
 3. E-mail pelo domínio: no Resend, verifique `margaretschool.com.br` (registros SPF/DKIM no DNS) e use `DEFAULT_FROM_EMAIL=Margaret School <nao-responda@margaretschool.com.br>`.
 4. Google: cadastre o site no Search Console e envie `https://margaretschool.com.br/sitemap.xml`. Só a página inicial, avisos, galeria e calendário públicos são indexáveis; o resto recebe `noindex`.
+
+
+## Matrícula pelo site: taxa, vagas limitadas e vaga extra
+
+- **Configuração** (Administração → Dados da escola → *Matrícula pelo site*): abrir/fechar a matrícula online, ano letivo, **taxa de matrícula (R$)**, horas de reserva da vaga, aviso de "sem vagas" e a **chave PIX** da escola (gera QR Code e PIX copia e cola).
+- **Vagas**: o limite é o campo *Vagas* da turma (em branco = sem limite). Contam matrículas ativas + pedidos online que seguram vaga (pago, sem cobrança, ou com a reserva ainda valendo). Reserva vencida sem pagamento devolve a vaga. O envio é conferido com a turma travada no banco, então duas famílias não levam a mesma última vaga.
+- **Página pública `/matricula/`**: lista as turmas com "N vagas"; as lotadas aparecem como *Indisponível* com o aviso para consultar a escola. Quando todas esgotam, mostra o telefone da escola.
+- **Vaga extra**: em *Pré-matrículas → Novo link*, marque "Vaga extra" para gerar um link que ignora o limite; a família preenche e paga normalmente. Dá para definir uma taxa só para aquele link (0 = isenta). Rematrícula por link não cobra taxa, salvo se o link tiver valor.
+- **Pagamento**: depois de enviar, a família vê valor, prazo e PIX (também enviado por e-mail, com link `/pre-matricula/<token>/pedido/` para voltar e pagar). Por enquanto a confirmação é manual: a secretaria confere o PIX (identificador = protocolo) e clica em **Confirmar pagamento recebido** na análise do pedido; também pode **dispensar a taxa**. Aprovar sem taxa paga exige marcar a confirmação.
+- A integração automática (Asaas/outro, com baixa por webhook) pode ser ligada depois sem mudar esse fluxo: basta marcar `pagamento_status = pago` quando o webhook chegar.

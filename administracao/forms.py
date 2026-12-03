@@ -17,6 +17,13 @@ class EscolaForm(BootstrapFormMixin, forms.ModelForm):
         model = ConfiguracaoEscola
         exclude = ["atualizado_em"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reserva_horas"].required = False
+
+    def clean_reserva_horas(self):
+        return self.cleaned_data.get("reserva_horas") or 48
+
 
 class AnoLetivoForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:

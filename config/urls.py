@@ -4,7 +4,7 @@ from django.views.generic import RedirectView
 
 from core.views import midia
 from core.seo import robots_txt, sitemap_xml
-from pre_matriculas.views import formulario_publico
+from pre_matriculas.views import formulario_publico, matricula_online, pedido_publico
 
 # O Django admin só aceita administradores, e o login dele passa pela tela de entrada da escola
 # (que limita tentativas de senha).
@@ -23,7 +23,9 @@ urlpatterns = [
     path("calendario/", include("calendario.urls")),
     path("administracao/", include("administracao.urls")),
     path("", include("divulgacao.urls")),
+    path("matricula/", matricula_online, name="matricula_online"),
     path("pre-matricula/<str:token>/", formulario_publico, name="pre_matricula_publica"),
+    path("pre-matricula/<str:token>/pedido/", pedido_publico, name="pre_matricula_pedido"),
     path("pre-matriculas/", include("pre_matriculas.urls")),
     path("media/<path:caminho>", midia, name="midia"),
     path("", include("core.urls")),

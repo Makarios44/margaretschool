@@ -4,7 +4,7 @@ from django.http import HttpResponse, HttpResponsePermanentRedirect
 from django.urls import reverse
 
 # Só estas páginas são feitas para aparecer no Google. Todo o resto recebe "noindex".
-PAGINAS_PUBLICAS = ("/", "/avisos/", "/galeria/", "/calendario/")
+PAGINAS_PUBLICAS = ("/", "/matricula/", "/avisos/", "/galeria/", "/calendario/")
 
 
 class DominioOficialMiddleware:
@@ -28,7 +28,7 @@ class DominioOficialMiddleware:
 
 def robots_txt(request):
     base = request.build_absolute_uri("/")[:-1]
-    linhas = ["User-agent: *", "Allow: /$", "Allow: /avisos/", "Allow: /galeria/", "Allow: /calendario/"]
+    linhas = ["User-agent: *", "Allow: /$", "Allow: /matricula/", "Allow: /avisos/", "Allow: /galeria/", "Allow: /calendario/"]
     for prefixo in ("/admin/", "/administracao/", "/alunos/", "/matriculas/", "/financeiro/", "/documentos/",
                     "/frequencia/", "/divulgacao/", "/pre-matricula/", "/pre-matriculas/", "/senha/", "/entrar/",
                     "/painel/", "/ajuda/", "/media/"):

@@ -202,10 +202,10 @@ class AprovacaoTests(Base):
         self.assertEqual(Aluno.objects.count(), 1)
 
     def test_turma_sem_vagas(self):
+        s = self.solicitacao()  # a família enviou quando ainda havia vaga; depois a turma encheu
         for i in range(2):
             a = Aluno.objects.create(nome=f"Aluno {i}", data_nascimento=date(2022, 1, 1))
             Matricula.objects.create(aluno=a, ano_letivo=self.ano, turma=self.turma, mensalidade=D("500"))
-        s = self.solicitacao()
         r = self.aprovar(s)
         self.assertContains(r, "não possui vagas")
         s.refresh_from_db()

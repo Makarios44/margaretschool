@@ -486,7 +486,7 @@ class ApresentacaoDinamicaTests(TestCase):
         self.assertNotContains(r, "hero-compacto")
         self.assertNotContains(r, "carrossel-anuncios")
         self.assertNotContains(r, "titulo-novidades")
-        self.assertContains(r, "Informações sobre matrículas")
+        self.assertContains(r, "Matrícula online")
 
     def test_so_destaques(self):
         self.anuncio(destaque=True)
@@ -516,7 +516,7 @@ class ApresentacaoDinamicaTests(TestCase):
         self.assertContains(r, "<h3>Novidade comum</h3>")
         # slogan e botões continuam
         self.assertContains(r, "hero-title")
-        self.assertContains(r, "Informações sobre matrículas")
+        self.assertContains(r, "Matrícula online")
 
     def test_inativos_futuros_e_expirados_nao_mudam_o_layout(self):
         self.anuncio("Off", ativo=False)

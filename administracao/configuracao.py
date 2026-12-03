@@ -70,3 +70,25 @@ def calendario():
         if cfg.calendario_municipio:
             dados["municipio"] = cfg.calendario_municipio
     return dados
+
+
+MENSAGEM_SEM_VAGAS = "Vagas esgotadas no momento. Consulte diretamente a escola."
+
+
+def matricula_online():
+    """Regras da matrícula pelo site: aberta?, ano, taxa, prazo da reserva e dados do PIX."""
+    from decimal import Decimal
+
+    cfg = _config()
+    dados = {
+        "aberta": True, "ano": None, "taxa": Decimal("0.00"), "reserva_horas": 48,
+        "mensagem_sem_vagas": MENSAGEM_SEM_VAGAS, "pix_chave": "", "pix_beneficiario": "", "pix_cidade": "",
+    }
+    if cfg:
+        dados.update(
+            aberta=cfg.matricula_online_aberta, ano=cfg.ano_matriculas,
+            taxa=cfg.taxa_matricula_online or Decimal("0.00"), reserva_horas=cfg.reserva_horas or 48,
+            mensagem_sem_vagas=cfg.mensagem_sem_vagas or MENSAGEM_SEM_VAGAS,
+            pix_chave=cfg.pix_chave, pix_beneficiario=cfg.pix_beneficiario, pix_cidade=cfg.pix_cidade,
+        )
+    return dados
