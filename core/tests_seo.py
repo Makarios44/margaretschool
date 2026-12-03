@@ -41,3 +41,22 @@ class SeoETestDominioTests(TestCase):
         dados = json.loads(bruto)
         self.assertEqual(dados["@type"], "School")
         self.assertEqual(dados["name"], "Margaret School")
+
+
+class EnderecoDaRailwayTests(TestCase):
+    def test_dominio_da_railway_e_sempre_aceito(self):
+        import os
+        import subprocess
+        import sys
+
+        codigo = (
+            "import os;os.environ['DJANGO_SETTINGS_MODULE']='config.settings';"
+            "from django.conf import settings;"
+            "print(settings.ALLOWED_HOSTS, settings.CSRF_TRUSTED_ORIGINS)"
+        )
+        env = {**os.environ, "RAILWAY_PUBLIC_DOMAIN": "app-x.up.railway.app",
+               "DJANGO_ALLOWED_HOSTS": "margaretschool.com.br", "DJANGO_CSRF_TRUSTED_ORIGINS": "https://margaretschool.com.br"}
+        saida = subprocess.run([sys.executable, "-c", codigo], env=env, capture_output=True, text=True, check=True).stdout
+        self.assertIn("app-x.up.railway.app", saida)
+        self.assertIn("https://app-x.up.railway.app", saida)
+        self.assertIn("margaretschool.com.br", saida)

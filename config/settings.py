@@ -32,6 +32,14 @@ ALLOWED_HOSTS = _lista("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = _lista("DJANGO_CSRF_TRUSTED_ORIGINS")
 # Endereço oficial do site (sem www). Se definido, quem acessa por www.<endereço> é redirecionado para ele.
 CANONICAL_HOST = os.environ.get("DJANGO_CANONICAL_HOST", "").strip().lower()
+# O endereço que a própria Railway dá ao serviço sempre é aceito: assim, trocar as variáveis ao ligar o
+# domínio próprio nunca tranca ninguém para fora (e o painel da Railway continua abrindo o site).
+_dominio_railway = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+if _dominio_railway:
+    if _dominio_railway not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_dominio_railway)
+    if f"https://{_dominio_railway}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_dominio_railway}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
