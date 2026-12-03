@@ -80,3 +80,27 @@ def confirmar_para_familia(solicitacao, request=None):
         f'<p>Dúvidas? Fale com a escola: {_e(settings.ESCOLA["telefone"])}</p><p style="color:#666">{_e(escola)}</p>'
     )
     avisar([solicitacao.email], f"Recebemos o pedido de {tipo} – {escola}", texto, html)
+
+
+def avisar_pagamento_recebido(solicitacao, request, reserva_vencida=False):
+    """Pagamento caiu (webhook): avisa a direção e agradece a família."""
+    valor = f"R$ {solicitacao.taxa_valor:.2f}".replace(".", ",")
+    escola = settings.ESCOLA["nome"]
+    url = request.build_absolute_uri(reverse("pre_matricula_analisar", args=[solicitacao.pk]))
+    alerta = ("\nATENÇÃO: o pagamento chegou depois do fim da reserva. Confira se a turma ainda tem vaga.\n"
+              if reserva_vencida else "")
+    texto = (f"Pagamento recebido: taxa de matrícula de {solicitacao.nome_crianca} ({valor}).\n"
+             f"Pedido: {solicitacao.protocolo}\nResponsável: {solicitacao.nome_responsavel} ({solicitacao.telefone})\n"
+             f"{alerta}\nAbrir o pedido: {url}\n\n{escola}")
+    html = (f'<p><strong>Pagamento recebido</strong>: taxa de matrícula de <strong>{_e(solicitacao.nome_crianca)}</strong> ({valor}).</p>'
+            f'<p>Pedido {solicitacao.protocolo}<br>Responsável: {_e(solicitacao.nome_responsavel)} ({_e(solicitacao.telefone)})</p>'
+            + (f'<p style="color:#b00"><strong>Atenção:</strong> o pagamento chegou depois do fim da reserva. Confira se a turma ainda tem vaga.</p>' if reserva_vencida else "")
+            + f'<p><a href="{url}">Abrir o pedido</a></p><p style="color:#666">{_e(escola)}</p>')
+    avisar(enderecos_da_direcao(), f"Pagamento recebido – {solicitacao.nome_crianca}", texto, html)
+    if solicitacao.email:
+        avisar([solicitacao.email], f"Pagamento da matrícula confirmado – {escola}",
+               f"Recebemos o pagamento da taxa de matrícula de {solicitacao.nome_crianca} (pedido {solicitacao.protocolo}). "
+               f"A secretaria vai entrar em contato para finalizar a matrícula.\n\n{escola}",
+               f'<p>Recebemos o pagamento da taxa de matrícula de <strong>{_e(solicitacao.nome_crianca)}</strong> '
+               f'(pedido {solicitacao.protocolo}).</p><p>A secretaria vai entrar em contato para finalizar a matrícula.</p>'
+               f'<p style="color:#666">{_e(escola)}</p>')

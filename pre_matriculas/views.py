@@ -19,7 +19,7 @@ from matriculas.models import AnoLetivo, Matricula
 from administracao import configuracao
 from matriculas.models import Turma
 
-from . import pix, vagas
+from . import asaas, pix, vagas
 from .avisos import confirmar_para_familia, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, SolicitacaoPreMatriculaForm
 from .models import LinkPreMatricula, SolicitacaoPreMatricula
@@ -145,7 +145,10 @@ def _contexto_pagamento(solicitacao):
         return None
     regras = configuracao.matricula_online()
     contexto = {"valor": solicitacao.taxa_valor, "expira_em": solicitacao.reserva_expira_em}
-    if regras["pix_chave"]:
+    if solicitacao.pix_copia_cola:  # cobrança criada no Asaas: baixa automática
+        contexto.update(copia_e_cola=solicitacao.pix_copia_cola, qr=pix.qr_svg(solicitacao.pix_copia_cola),
+                        automatico=True)
+    elif regras["pix_chave"]:
         codigo = pix.codigo_pix(
             regras["pix_chave"], solicitacao.taxa_valor,
             regras["pix_beneficiario"] or configuracao.escola()["nome"], regras["pix_cidade"] or "Pipa",
@@ -218,6 +221,7 @@ def formulario_publico(request, token):
             if lotada:
                 form.add_error("turma_desejada", "Esta turma acabou de ficar sem vagas. Escolha outra ou consulte a escola.")
             else:
+                asaas.criar_cobranca_pix(solicitacao)
                 notificar_solicitacao(request, solicitacao)
                 confirmar_para_familia(solicitacao, request)
                 return render(request, "pre_matriculas/enviado.html", {

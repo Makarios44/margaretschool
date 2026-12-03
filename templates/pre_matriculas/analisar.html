@@ -71,7 +71,7 @@
             <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="confirmar_pagamento"><button class="btn btn-success" type="submit">Confirmar pagamento recebido</button></form>
             <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dispensar_taxa"><button class="btn btn-outline-primary" type="submit">Dispensar a taxa</button></form>
           </div>
-          <p class="form-text mb-0 mt-2">Confira o PIX no extrato do banco (identificador {{ solicitacao.protocolo }}) antes de confirmar.</p>
+          {% if solicitacao.asaas_cobranca_id %}<p class="form-text mb-0 mt-2">Cobrança no Asaas ({{ solicitacao.asaas_cobranca_id }}): a baixa é automática quando o PIX cair; use o botão só se precisar confirmar manualmente. {% if solicitacao.asaas_url %}<a href="{{ solicitacao.asaas_url }}" target="_blank" rel="noopener">Ver cobrança</a>{% endif %}</p>{% else %}<p class="form-text mb-0 mt-2">Confira o PIX no extrato do banco (identificador {{ solicitacao.protocolo }}) antes de confirmar.</p>{% endif %}
           {% elif solicitacao.pagamento_status == "pago" %}<p class="form-text mb-0">Já paga: não repita esse valor no campo <em>Taxa de matrícula</em> abaixo.</p>{% endif %}
         </div>
         {% endif %}

@@ -208,6 +208,11 @@ if not DEBUG:
 SESSION_COOKIE_HTTPONLY = True
 # Portal da família DESLIGADO por enquanto: só a equipe (secretaria/administração) entra.
 # Para religar no futuro: DJANGO_PORTAL_FAMILIA=1.
+# Cobrança automática (Asaas). Sem ASAAS_API_KEY o PIX é estático e a baixa é manual.
+ASAAS_API_KEY = os.environ.get("ASAAS_API_KEY", "").strip()
+ASAAS_WEBHOOK_TOKEN = os.environ.get("ASAAS_WEBHOOK_TOKEN", "").strip()
+# None = detecta pela chave (chaves de teste contêm "hmlg"); defina ASAAS_SANDBOX=1/0 para forçar.
+ASAAS_SANDBOX = _sim("ASAAS_SANDBOX", False) if os.environ.get("ASAAS_SANDBOX") else None
 PORTAL_FAMILIA = _sim("DJANGO_PORTAL_FAMILIA", False)
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"

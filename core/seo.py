@@ -30,7 +30,7 @@ def robots_txt(request):
     base = request.build_absolute_uri("/")[:-1]
     linhas = ["User-agent: *", "Allow: /$", "Allow: /matricula/", "Allow: /avisos/", "Allow: /galeria/", "Allow: /calendario/"]
     for prefixo in ("/admin/", "/administracao/", "/alunos/", "/matriculas/", "/financeiro/", "/documentos/",
-                    "/frequencia/", "/divulgacao/", "/pre-matricula/", "/pre-matriculas/", "/senha/", "/entrar/",
+                    "/frequencia/", "/divulgacao/", "/pre-matricula/", "/pre-matriculas/", "/webhooks/", "/senha/", "/entrar/",
                     "/painel/", "/ajuda/", "/media/"):
         linhas.append(f"Disallow: {prefixo}")
     linhas += ["", f"Sitemap: {base}{reverse('sitemap')}"]

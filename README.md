@@ -339,3 +339,11 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 - **Remetente** (`DEFAULT_FROM_EMAIL`): `margaret@margaretschool.com.br`. **Caixa da direção** (`EMAIL_DIRECAO`): `direcao@margaretschool.com.br` — recebe os avisos de pré-matrícula/rematrícula, taxa de matrícula e demais avisos da escola.
 - No Resend, o domínio `margaretschool.com.br` precisa estar verificado para o envio funcionar.
 - O nome de usuário no login **não diferencia maiúsculas de minúsculas** (`Makarios` = `makarios`); a senha continua diferenciando. Não é possível cadastrar dois usuários que só diferem na caixa.
+
+## Cobrança automática pelo Asaas (PIX)
+
+Com `ASAAS_API_KEY` definida, cada pedido de matrícula com taxa gera uma cobrança PIX no Asaas; a família vê o QR Code/copia e cola da cobrança e o pagamento é **baixado sozinho** pelo webhook (a direção e a família recebem e-mail). Sem a chave, vale o PIX estático com confirmação manual. Se o Asaas falhar na hora do pedido, o sistema cai no PIX estático e o pedido não se perde.
+
+Variáveis (Railway): `ASAAS_API_KEY` (chave de teste contém `hmlg` e usa o sandbox; chave de produção usa `api.asaas.com`; `ASAAS_SANDBOX=1/0` força) e `ASAAS_WEBHOOK_TOKEN` (32–255 caracteres, sem espaços, diferente da chave de API).
+
+No painel do Asaas (Integrações → Webhooks): URL `https://margaretschool.com.br/webhooks/asaas/`, token = `ASAAS_WEBHOOK_TOKEN`, eventos `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED`, fila sequencial. Cadastre também uma chave PIX na conta Asaas (necessária para o QR Code).

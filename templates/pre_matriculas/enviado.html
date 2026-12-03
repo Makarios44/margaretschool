@@ -21,7 +21,7 @@
       <label class="form-label fw-bold" for="pix-codigo">PIX copia e cola</label>
       <div class="input-group mb-2"><input class="form-control" id="pix-codigo" readonly value="{{ pagamento.copia_e_cola }}">
         <button class="btn btn-primary copiar-link" type="button" data-link="{{ pagamento.copia_e_cola }}">Copiar</button></div>
-      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código. Depois do pagamento, a secretaria confirma e avisa você.</p>
+      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código. {% if pagamento.automatico %}O pagamento é confirmado automaticamente em instantes e você recebe um aviso.{% else %}Depois do pagamento, a secretaria confirma e avisa você.{% endif %}</p>
       {% else %}
       <p class="mb-0">A escola vai enviar a chave PIX pelo telefone <strong>{{ solicitacao.telefone }}</strong>. Se preferir, ligue para <strong>{{ escola.telefone }}</strong>.</p>
       {% endif %}

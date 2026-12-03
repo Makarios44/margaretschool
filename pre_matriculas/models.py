@@ -106,6 +106,10 @@ class SolicitacaoPreMatricula(models.Model):
     pagamento_forma = models.CharField(max_length=20, blank=True)
     # Enquanto o pagamento está pendente, a vaga fica reservada até este momento.
     reserva_expira_em = models.DateTimeField(null=True, blank=True)
+    # Cobrança no Asaas (vazios quando o pagamento é pelo PIX estático da escola)
+    asaas_cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
+    asaas_url = models.URLField(blank=True)
+    pix_copia_cola = models.TextField(blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.RECEBIDA)
     enviada_em = models.DateTimeField(auto_now_add=True)
 
