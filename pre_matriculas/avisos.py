@@ -3,11 +3,11 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from core.emails import avisar, enderecos_dos_administradores
+from core.emails import avisar, enderecos_da_direcao
 
 
 def notificar_solicitacao(request, solicitacao):
-    destinatarios = enderecos_dos_administradores()
+    destinatarios = enderecos_da_direcao()
     tipo = "Rematrícula" if solicitacao.link.e_rematricula else "Pré-matrícula"
     url = request.build_absolute_uri(reverse("pre_matricula_analisar", args=[solicitacao.pk]))
     escola = settings.ESCOLA["nome"]

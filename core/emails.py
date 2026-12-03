@@ -45,6 +45,11 @@ def enviar_link_senha(request, usuario, convite=False):
         return False
 
 
+def enderecos_da_direcao():
+    """Para onde vão os avisos da escola (matrículas, pagamentos): a caixa da direção."""
+    return [settings.EMAIL_DIRECAO] if settings.EMAIL_DIRECAO else enderecos_dos_administradores()
+
+
 def enderecos_dos_administradores():
     """E-mails dos administradores ativos (consulta o banco; chame na thread da requisição)."""
     from django.contrib.auth import get_user_model

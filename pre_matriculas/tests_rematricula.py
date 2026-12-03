@@ -116,9 +116,9 @@ class AvisosDeNovaSolicitacaoTests(Base):
         self.client.logout()
         return self.client.post(reverse("pre_matricula_publica", args=[link.token]), RematriculaPorLinkTests.dados(self))
 
-    def test_email_para_administradores_apenas(self):
+    def test_email_vai_para_a_caixa_da_direcao(self):
         self.enviar()
-        adm = [m for m in mail.outbox if m.to == ["adm@escola.com"]]
+        adm = [m for m in mail.outbox if m.to == ["direcao@margaretschool.com.br"]]
         self.assertEqual(len(adm), 1)
         self.assertEqual(len(mail.outbox), 2)  # o outro é a confirmação para a família
         self.assertIn("Helena Costa", adm[0].subject)

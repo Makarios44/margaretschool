@@ -320,7 +320,7 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 
 1. Railway → Settings → Networking → *Custom Domain*: adicione `margaretschool.com.br` e `www.margaretschool.com.br` e crie no provedor do domínio os registros DNS que a Railway mostrar (CNAME/ALIAS).
 2. Variáveis: `DJANGO_ALLOWED_HOSTS=margaretschool.com.br,www.margaretschool.com.br`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://margaretschool.com.br,https://www.margaretschool.com.br` e `DJANGO_CANONICAL_HOST=margaretschool.com.br` (quem entra por www é redirecionado ao endereço sem www).
-3. E-mail pelo domínio: no Resend, verifique `margaretschool.com.br` (registros SPF/DKIM no DNS) e use `DEFAULT_FROM_EMAIL=Margaret School <nao-responda@margaretschool.com.br>`.
+3. E-mail pelo domínio: no Resend, verifique `margaretschool.com.br` (registros SPF/DKIM no DNS) e use `DEFAULT_FROM_EMAIL=Margaret School <margaret@margaretschool.com.br>`.
 4. Google: cadastre o site no Search Console e envie `https://margaretschool.com.br/sitemap.xml`. Só a página inicial, avisos, galeria e calendário públicos são indexáveis; o resto recebe `noindex`.
 
 
@@ -332,3 +332,10 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 - **Vaga extra**: em *Pré-matrículas → Novo link*, marque "Vaga extra" para gerar um link que ignora o limite; a família preenche e paga normalmente. Dá para definir uma taxa só para aquele link (0 = isenta). Rematrícula por link não cobra taxa, salvo se o link tiver valor.
 - **Pagamento**: depois de enviar, a família vê valor, prazo e PIX (também enviado por e-mail, com link `/pre-matricula/<token>/pedido/` para voltar e pagar). Por enquanto a confirmação é manual: a secretaria confere o PIX (identificador = protocolo) e clica em **Confirmar pagamento recebido** na análise do pedido; também pode **dispensar a taxa**. Aprovar sem taxa paga exige marcar a confirmação.
 - A integração automática (Asaas/outro, com baixa por webhook) pode ser ligada depois sem mudar esse fluxo: basta marcar `pagamento_status = pago` quando o webhook chegar.
+
+
+## E-mails da escola e login
+
+- **Remetente** (`DEFAULT_FROM_EMAIL`): `margaret@margaretschool.com.br`. **Caixa da direção** (`EMAIL_DIRECAO`): `direcao@margaretschool.com.br` — recebe os avisos de pré-matrícula/rematrícula, taxa de matrícula e demais avisos da escola.
+- No Resend, o domínio `margaretschool.com.br` precisa estar verificado para o envio funcionar.
+- O nome de usuário no login **não diferencia maiúsculas de minúsculas** (`Makarios` = `makarios`); a senha continua diferenciando. Não é possível cadastrar dois usuários que só diferem na caixa.

@@ -214,12 +214,11 @@ class VagasETaxaTests(TestCase):
         self.assertEqual((s.pagamento_status, s.taxa_valor), (Pag.NAO_EXIGIDO, 0))
 
     def test_emails_citam_a_taxa(self):
-        get_user_model().objects.create_superuser("adm", "sec@example.com", "x")
         self.enviar(self.link_site(), self.turma)
         familia = [m for m in mail.outbox if "paula@example.com" in m.to][0]
         self.assertIn("150,00", familia.body)
         self.assertIn("/pedido/", familia.body)
-        equipe = [m for m in mail.outbox if "sec@example.com" in m.to][0]
+        equipe = [m for m in mail.outbox if "direcao@margaretschool.com.br" in m.to][0]
         self.assertIn("aguardando pagamento", equipe.body)
 
     def test_links_do_site_nao_usados_ficam_fora_da_lista_da_equipe(self):

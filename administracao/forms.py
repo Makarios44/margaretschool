@@ -89,6 +89,12 @@ class UsuarioForm(BootstrapFormMixin, forms.ModelForm):
             del self.fields["password1"], self.fields["password2"], self.fields["enviar_convite"]
             self.initial["perfil"] = perfil_do_usuario(self.instance)
 
+    def clean_username(self):
+        nome = self.cleaned_data["username"]
+        if User.objects.filter(username__iexact=nome).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Já existe um usuário com esse nome (maiúsculas e minúsculas não diferenciam).")
+        return nome
+
     def clean(self):
         d = super().clean()
         perfil = d.get("perfil")

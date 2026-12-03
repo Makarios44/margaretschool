@@ -61,6 +61,8 @@ INSTALLED_APPS = [
     "frequencia",
 ]
 
+AUTHENTICATION_BACKENDS = ["core.auth_backends.LoginSemDistincaoDeCaixa"]
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -218,7 +220,9 @@ SESSION_COOKIE_AGE = 60 * 60 * 10  # 10 horas: um dia de trabalho na secretaria
 # ---- E-mail -------------------------------------------------------------
 # Ordem de escolha: RESEND_API_KEY (API por HTTPS, funciona na Railway em qualquer plano)
 # -> EMAIL_HOST (SMTP; a Railway só libera SMTP no plano Pro) -> console (só mostra no log).
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Margaret School <nao-responda@margaretschool.com.br>")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Margaret School <margaret@margaretschool.com.br>")
+# Caixa da direção: recebe os avisos de matrícula, pagamentos e afins.
+EMAIL_DIRECAO = os.environ.get("EMAIL_DIRECAO", "direcao@margaretschool.com.br")
 SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 EMAIL_TIMEOUT = 15
 EMAIL_EM_SEGUNDO_PLANO = "test" not in sys.argv  # nos testes o envio é imediato
