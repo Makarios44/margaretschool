@@ -16,6 +16,36 @@
     </div>
   </div>
 
+  <div class="panel mb-4" id="email-matricula">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <h2 class="panel-title mb-1">E-mail de matrícula confirmada</h2>
+        <p class="mb-0 text-secondary small">{% if m.email_confirmacao_em %}Último envio: {{ m.email_confirmacao_em|date:"d/m/Y H:i" }} para {{ m.email_confirmacao_para }}.{% else %}Ainda não enviado para a família.{% endif %}</p>
+      </div>
+      <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#form-email" aria-expanded="false" aria-controls="form-email"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar e-mail</button>
+    </div>
+    <div class="collapse mt-3" id="form-email">
+      <form method="post" action="{% url 'matricula_enviar_email' m.pk %}" class="row g-3">{% csrf_token %}
+        <div class="col-md-6">
+          <label class="form-label" for="destinatario">Enviar para</label>
+          <select class="form-select" id="destinatario" name="destinatario">
+            {% for r in m.aluno.responsaveis.all %}{% if r.email %}<option value="{{ r.email }}"{% if r.responsavel_financeiro %} selected{% endif %}>{{ r.nome }} ({{ r.get_parentesco_display }}) — {{ r.email }}</option>{% endif %}{% endfor %}
+            <option value="">Outro e-mail (digite ao lado)</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="outro_email">Outro e-mail (opcional)</label>
+          <input class="form-control" type="email" id="outro_email" name="outro_email" placeholder="responsavel@exemplo.com">
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="mensagem">Recado para a família (opcional)</label>
+          <textarea class="form-control" id="mensagem" name="mensagem" rows="3" maxlength="1000" placeholder="Ex.: As aulas começam em 5 de fevereiro. Traga a lista de material na primeira semana."></textarea>
+        </div>
+        <div class="col-12"><button class="btn btn-primary" type="submit">Enviar e-mail de matrícula confirmada</button></div>
+      </form>
+    </div>
+  </div>
+
   <div class="row g-4">
     <div class="col-lg-5">
       <div class="panel h-100">

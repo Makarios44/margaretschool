@@ -406,7 +406,8 @@ def analisar_solicitacao(request, pk):
                 else:
                     messages.success(
                         request, "Pré-matrícula aprovada: aluno e matrícula criados. "
-                                 "Falta gerar as mensalidades na seção Financeiro desta matrícula.")
+                                 "Falta gerar as mensalidades na seção Financeiro desta matrícula. "
+                                 "Quando quiser avisar a família, use o botão \"Enviar e-mail\" nesta página.")
                     return redirect("matricula_detail", pk=matricula.pk)
     else:
         form = AprovarPreMatriculaForm(

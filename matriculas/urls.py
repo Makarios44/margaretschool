@@ -10,6 +10,7 @@ urlpatterns = [
     path("<int:pk>/editar/", views.matricula_form, name="matricula_update"),
     path("<int:pk>/documentos/", views.matricula_documentos, name="matricula_documentos"),
     path("<int:pk>/documentos/adicionar/", views.matricula_documento_adicionar, name="matricula_documento_adicionar"),
+    path("<int:pk>/enviar-email/", views.matricula_enviar_email, name="matricula_enviar_email"),
     path("<int:pk>/ficha/", views.matricula_ficha, name="matricula_ficha"),
     path("<int:pk>/contrato/", views.matricula_contrato, name="matricula_contrato"),
 ]

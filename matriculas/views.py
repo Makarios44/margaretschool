@@ -10,8 +10,15 @@ from alunos.models import Aluno
 from alunos.utils import filtrar_por_nome
 from core.mixins import staff_required
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+
+from .avisos import enviar_matricula_confirmada
 from .forms import MatriculaForm
 from .models import AnoLetivo, DocumentoMatricula, Matricula, Turma, Turno
+import logging
+
+log = logging.getLogger(__name__)
 
 
 @staff_required
@@ -137,6 +144,27 @@ def matricula_documentos(request, pk):
             doc.data_entrega = date.today() if entregue else None
             doc.save(update_fields=["entregue", "data_entrega"])
     messages.success(request, "Documentos atualizados.")
+    return redirect("matricula_detail", pk=pk)
+
+
+@staff_required
+@require_POST
+def matricula_enviar_email(request, pk):
+    """Botão "Enviar e-mail de matrícula confirmada": serve para matrículas novas e para alunos já cadastrados."""
+    m = _matricula_completa(pk)
+    destino = (request.POST.get("outro_email") or request.POST.get("destinatario") or "").strip()
+    try:
+        validate_email(destino)
+    except ValidationError:
+        messages.error(request, "Escolha um responsável com e-mail ou digite um e-mail válido.")
+        return redirect("matricula_detail", pk=pk)
+    try:
+        enviar_matricula_confirmada(m, destino, request.POST.get("mensagem", "")[:1000])
+    except Exception:
+        log.exception("Falha ao enviar o e-mail de matrícula confirmada (matrícula %s)", pk)
+        messages.error(request, "Não foi possível enviar o e-mail agora. Confira a configuração de e-mail e tente de novo.")
+    else:
+        messages.success(request, f"E-mail de matrícula confirmada enviado para {destino}.")
     return redirect("matricula_detail", pk=pk)
 
 

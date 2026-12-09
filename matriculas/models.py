@@ -120,6 +120,8 @@ class Matricula(models.Model):
         help_text="Ex.: irmão na escola, bolsa integral, convênio",
     )
     observacoes = models.TextField("Observações", blank=True)
+    email_confirmacao_em = models.DateTimeField(null=True, blank=True, editable=False)
+    email_confirmacao_para = models.CharField(max_length=254, blank=True, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

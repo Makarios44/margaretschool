@@ -347,3 +347,7 @@ Com `ASAAS_API_KEY` definida, cada pedido de matrícula com taxa gera uma cobran
 Variáveis (Railway): `ASAAS_API_KEY` (chave de teste contém `hmlg` e usa o sandbox; chave de produção usa `api.asaas.com`; `ASAAS_SANDBOX=1/0` força) e `ASAAS_WEBHOOK_TOKEN` (32–255 caracteres, sem espaços, diferente da chave de API).
 
 No painel do Asaas (Integrações → Webhooks): URL `https://margaretschool.com.br/webhooks/asaas/`, token = `ASAAS_WEBHOOK_TOKEN`, eventos `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED`, fila sequencial. Cadastre também uma chave PIX na conta Asaas (necessária para o QR Code).
+
+## E-mail de matrícula confirmada (envio manual)
+
+Na página de qualquer matrícula (nova ou de aluno já cadastrado) há o painel **E-mail de matrícula confirmada**: escolha o responsável (só aparecem os que têm e-mail) ou digite outro endereço, acrescente um recado opcional e envie. O e-mail sai de `margaret@…` com resposta para a direção, e a página mostra quando e para quem foi o último envio. Ao aprovar uma pré-matrícula, o sistema não envia nada sozinho; a secretaria decide quando clicar.
