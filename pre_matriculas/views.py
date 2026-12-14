@@ -412,7 +412,8 @@ def analisar_solicitacao(request, pk):
     else:
         form = AprovarPreMatriculaForm(
             ano_letivo=ano,
-            initial={"turma": solicitacao.turma_desejada, "mensalidade": "0.00", "taxa_matricula": "0.00",
+            initial={"turma": solicitacao.turma_desejada,
+                     "mensalidade": configuracao.mensalidade_sugerida(solicitacao.turma_desejada) or "0.00", "taxa_matricula": "0.00",
                      "tipo": "rematricula" if rematricula else "nova", "usar_aluno_existente": rematricula},
         )
     return render(request, "pre_matriculas/analisar.html", {

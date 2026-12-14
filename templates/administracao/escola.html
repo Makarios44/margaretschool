@@ -36,6 +36,15 @@
         {% include "partials/field.html" with field=form.secretario_ato col="col-md-6" %}
       </div>
     </fieldset>
+    <fieldset class="panel"><legend>Tabela de mensalidades</legend>
+      <p class="form-text">Valores sugeridos ao matricular (tempo integral = turma de turno <em>Integral</em>; manhã ou tarde = meio período; todos sem refeições). Em cada matrícula o valor continua editável, e matrículas já feitas não mudam.</p>
+      <div class="row g-3">
+        {% include "partials/field.html" with field=form.mensalidade_infantil_integral col="col-md-6" %}
+        {% include "partials/field.html" with field=form.mensalidade_fundamental_integral col="col-md-6" %}
+        {% include "partials/field.html" with field=form.mensalidade_infantil_parcial col="col-md-6" %}
+        {% include "partials/field.html" with field=form.mensalidade_fundamental_parcial col="col-md-6" %}
+      </div>
+    </fieldset>
     <fieldset class="panel"><legend>Matrícula pelo site</legend>
       <p class="form-text">Página pública <strong>/matricula/</strong>: a família escolhe a turma, preenche os dados e paga a taxa por PIX. O limite de vagas vem de <a href="{% url 'adm_turmas' %}">Turmas</a>; turma sem número de vagas não tem limite.</p>
       <div class="row g-3">

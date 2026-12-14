@@ -92,3 +92,22 @@ def matricula_online():
             pix_chave=cfg.pix_chave, pix_beneficiario=cfg.pix_beneficiario, pix_cidade=cfg.pix_cidade,
         )
     return dados
+
+
+def mensalidade_sugerida(turma):
+    """Mensalidade da tabela da escola para a turma (etapa + integral ou meio período). None se não houver."""
+    from matriculas.models import Etapa, Turno
+
+    from .models import ConfiguracaoEscola
+
+    if turma is None:
+        return None
+    cfg = _config() or ConfiguracaoEscola()  # sem cadastro salvo, vale a tabela padrão
+    nivel = "fundamental" if turma.etapa == Etapa.FUNDAMENTAL_INICIAIS else "infantil"
+    regime = "integral" if turma.turno == Turno.INTEGRAL else "parcial"
+    return getattr(cfg, f"mensalidade_{nivel}_{regime}")
+
+
+def mensalidades_por_turma(turmas):
+    """{id_da_turma: "898.00"} para o JavaScript preencher a mensalidade ao escolher a turma."""
+    return {t.pk: f"{v:.2f}" for t in turmas if (v := mensalidade_sugerida(t)) is not None}

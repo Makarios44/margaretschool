@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 from django import forms
@@ -7,6 +8,7 @@ from core.forms import BootstrapFormMixin
 from matriculas.models import Turma
 
 from .models import SolicitacaoPreMatricula
+from administracao.configuracao import mensalidades_por_turma
 from .vagas import tem_vaga
 from .validadores import cpf_valido, formatar_cpf, formatar_telefone, nome_completo
 
@@ -182,3 +184,5 @@ class AprovarPreMatriculaForm(BootstrapFormMixin, forms.Form):
         if ano_letivo:
             qs = qs.filter(ano_letivo=ano_letivo)
         self.fields["turma"].queryset = qs
+        self.fields["mensalidade"].widget.attrs["data-valores"] = json.dumps(mensalidades_por_turma(qs))
+        self.fields["mensalidade"].help_text = "Sugerida pela tabela de valores da escola; pode ajustar."

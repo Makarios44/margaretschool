@@ -351,3 +351,7 @@ No painel do Asaas (Integrações → Webhooks): URL `https://margaretschool.com
 ## E-mail de matrícula confirmada (envio manual)
 
 Na página de qualquer matrícula (nova ou de aluno já cadastrado) há o painel **E-mail de matrícula confirmada**: escolha o responsável (só aparecem os que têm e-mail) ou digite outro endereço, acrescente um recado opcional e envie. O e-mail sai de `margaret@…` com resposta para a direção, e a página mostra quando e para quem foi o último envio. Ao aprovar uma pré-matrícula, o sistema não envia nada sozinho; a secretaria decide quando clicar.
+
+## Tabela de mensalidades
+
+Em *Administração → Dados da escola → Tabela de mensalidades* ficam os 4 valores (sem refeições): Educação Infantil e Ensino Fundamental, cada um em tempo integral (turma de turno *Integral*) e em meio período (turno *Manhã* ou *Tarde*). Valores atuais: Infantil integral R$ 898,00 · Fundamental integral R$ 995,00 · Infantil meio período R$ 459,00 · Fundamental meio período R$ 469,00. Ao escolher a turma numa nova matrícula, ou ao aprovar uma pré-matrícula, a mensalidade vem preenchida com o valor da tabela e continua editável (bolsas, acordos). Matrículas já feitas não mudam.

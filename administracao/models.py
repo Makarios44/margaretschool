@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -42,6 +44,20 @@ class ConfiguracaoEscola(models.Model):
                                      help_text="Usada para carregar os feriados estaduais. Ex.: RN")
     calendario_municipio = models.CharField("Município do calendário", max_length=80, blank=True,
                                             help_text="Usado para os feriados municipais. Ex.: Natal")
+
+    # Tabela de mensalidades (sugestão ao matricular; o valor final é editável em cada matrícula)
+    mensalidade_infantil_integral = models.DecimalField(
+        "Educação Infantil — tempo integral (R$)", max_digits=8, decimal_places=2, default=Decimal("898.00"),
+        validators=[MinValueValidator(0)])
+    mensalidade_fundamental_integral = models.DecimalField(
+        "Ensino Fundamental — tempo integral (R$)", max_digits=8, decimal_places=2, default=Decimal("995.00"),
+        validators=[MinValueValidator(0)])
+    mensalidade_infantil_parcial = models.DecimalField(
+        "Educação Infantil — manhã ou tarde (R$)", max_digits=8, decimal_places=2, default=Decimal("459.00"),
+        validators=[MinValueValidator(0)])
+    mensalidade_fundamental_parcial = models.DecimalField(
+        "Ensino Fundamental — manhã ou tarde (R$)", max_digits=8, decimal_places=2, default=Decimal("469.00"),
+        validators=[MinValueValidator(0)])
 
     # Matrícula pelo site
     matricula_online_aberta = models.BooleanField(

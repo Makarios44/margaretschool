@@ -20,6 +20,18 @@ class EscolaForm(BootstrapFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["reserva_horas"].required = False
+        for nome in self.CAMPOS_MENSALIDADE:  # em branco = mantém o valor atual
+            self.fields[nome].required = False
+
+    CAMPOS_MENSALIDADE = ("mensalidade_infantil_integral", "mensalidade_fundamental_integral",
+                          "mensalidade_infantil_parcial", "mensalidade_fundamental_parcial")
+
+    def clean(self):
+        dados = super().clean()
+        for nome in self.CAMPOS_MENSALIDADE:
+            if dados.get(nome) is None and nome not in self.errors:
+                dados[nome] = getattr(self.instance, nome)
+        return dados
 
     def clean_reserva_horas(self):
         return self.cleaned_data.get("reserva_horas") or 48
