@@ -76,14 +76,30 @@
             Se for a mesma criança, marque <em>Usar o cadastro existente</em> abaixo (cria só a matrícula). Se não, rejeite a solicitação.
           </div>
         {% endif %}
+        <div class="panel mb-3" id="aceite">
+          <h2 class="panel-title">Aceite do pedido</h2>
+          {% if not solicitacao.aceita %}
+          <p class="mb-2">Ao aceitar, a vaga fica reservada{% if solicitacao.taxa_valor > 0 %} e a família recebe por e-mail o <strong>link para pagar a taxa (R$ {{ solicitacao.taxa_valor|floatformat:2 }})</strong>{% endif %}{% if solicitacao.documentos_faltando %}, junto com a lista dos documentos que faltam{% endif %}.</p>
+          <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="aceitar"><button class="btn btn-success" type="submit">Aceitar{% if solicitacao.taxa_valor > 0 %} e enviar link de pagamento{% endif %}</button></form>
+          {% else %}
+          <p class="mb-2"><span class="badge-ok">Aceito em {{ solicitacao.aceita_em|date:"d/m/Y H:i" }}</span></p>
+          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="acao" value="reenviar_aceite"><button class="btn btn-outline-primary btn-sm" type="submit">Reenviar e-mail de aceite</button></form>
+          {% endif %}
+          {% if solicitacao.documentos_faltando %}
+          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="acao" value="cobrar_documentos"><button class="btn btn-outline-primary btn-sm" type="submit">Cobrar documentos por e-mail</button></form>
+          {% endif %}
+        </div>
         {% if solicitacao.taxa_valor > 0 or solicitacao.pagamento_status != "nao_exigido" %}
         <div class="panel mb-3">
           <h2 class="panel-title">Taxa de matrícula online</h2>
           <p class="mb-2">R$ {{ solicitacao.taxa_valor|floatformat:2 }} —
             {% if solicitacao.pagamento_status == "pago" %}<span class="badge-ok">Paga em {{ solicitacao.pago_em|date:"d/m/Y H:i" }}</span>
+            {% elif not solicitacao.aceita %}<span class="badge-alert">Será cobrada quando o pedido for aceito</span>
             {% elif solicitacao.reserva_ativa %}<span class="badge-alert">Aguardando pagamento</span> · vaga reservada até {{ solicitacao.reserva_expira_em|date:"d/m H:i" }}
             {% else %}<span class="badge-alert">Aguardando pagamento</span> · <strong>reserva vencida</strong> (a vaga já pode ter sido liberada){% endif %}</p>
-          {% if solicitacao.pagamento_status == "pendente" %}
+          {% if not solicitacao.aceita and solicitacao.taxa_valor > 0 and solicitacao.pagamento_status != "pago" %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dispensar_taxa"><button class="btn btn-outline-primary btn-sm" type="submit">Dispensar a taxa</button></form>
+          {% elif solicitacao.pagamento_status == "pendente" %}
           <div class="d-flex flex-wrap gap-2">
             <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="confirmar_pagamento"><button class="btn btn-success" type="submit">Confirmar pagamento recebido</button></form>
             <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dispensar_taxa"><button class="btn btn-outline-primary" type="submit">Dispensar a taxa</button></form>
@@ -98,7 +114,7 @@
           <p class="form-text">Ao aprovar, o sistema cria o aluno, o responsável, o contato de emergência, a matrícula e, se a taxa for maior que zero, a cobrança em aberto. As mensalidades são geradas depois, na matrícula.</p>
           <form method="post" novalidate>{% csrf_token %}
             {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
-            {% if solicitacao.pagamento_status == "pendente" %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="aprovar_sem_pagamento" id="aprovar_sem_pagamento"><label class="form-check-label" for="aprovar_sem_pagamento">Aprovar mesmo sem a taxa paga</label></div>{% endif %}
+            {% if solicitacao.taxa_em_aberto %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="aprovar_sem_pagamento" id="aprovar_sem_pagamento"><label class="form-check-label" for="aprovar_sem_pagamento">Aprovar mesmo sem a taxa paga</label></div>{% endif %}
             <div class="row g-3">
               {% include "partials/field.html" with field=form.turma col="col-12" %}
               {% if not rematricula %}{% include "partials/field.html" with field=form.tipo col="col-md-6" %}{% endif %}

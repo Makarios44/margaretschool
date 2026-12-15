@@ -51,6 +51,21 @@ class VagasETaxaTests(TestCase):
     def enviar(self, link, turma, **kw):
         return self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(turma, **kw))
 
+    def aceitar(self, solicitacao):
+        """A secretaria aceita o pedido: reserva a vaga, cobra a taxa e manda o e-mail com o link."""
+        self.client.force_login(self.staff)
+        r = self.client.post(reverse("pre_matricula_analisar", args=[solicitacao.pk]), {"acao": "aceitar"}, follow=True)
+        self.client.logout()
+        solicitacao.refresh_from_db()
+        return r
+
+    def enviar_e_aceitar(self, turma, **kw):
+        link = self.link_site()
+        self.enviar(link, turma, **kw)
+        self.aceitar(link.solicitacao)
+        link.solicitacao.refresh_from_db()
+        return link
+
     # ---- página pública
     def test_pagina_mostra_vagas_e_taxa(self):
         r = self.client.get(reverse("matricula_online"))
@@ -78,19 +93,48 @@ class VagasETaxaTests(TestCase):
         self.assertFalse(LinkPreMatricula.objects.exists())
 
     # ---- vagas
-    def test_envio_reserva_a_vaga_e_cobra(self):
+    def test_envio_nao_cobra_nem_segura_vaga(self):
         r = self.enviar(self.link_site(), self.turma)
         self.assertEqual(r.status_code, 200)
         s = SolicitacaoPreMatricula.objects.get()
-        self.assertEqual((s.taxa_valor, s.pagamento_status), (Decimal("150.00"), Pag.PENDENTE))
+        self.assertEqual((s.taxa_valor, s.pagamento_status, s.aceita_em), (Decimal("150.00"), Pag.NAO_EXIGIDO, None))
+        self.assertEqual(vagas.disponiveis(self.turma), 1)  # sem aceite, a vaga continua livre
+        self.assertContains(r, "em análise")
+        self.assertContains(r, "150,00")
+        self.assertNotContains(r, "pix-codigo")  # nada de PIX antes do aceite
+        self.assertNotContains(r, "<svg class=\"pix-qr")
+
+    def test_aceite_reserva_a_vaga_cobra_e_mostra_o_pix(self):
+        link = self.enviar_e_aceitar(self.turma)
+        s = link.solicitacao
+        self.assertEqual((s.pagamento_status, s.status), (Pag.PENDENTE, "em_analise"))
         self.assertTrue(s.reserva_ativa)
         self.assertEqual(vagas.disponiveis(self.turma), 0)
-        self.assertContains(r, "150,00")
-        self.assertContains(r, "pix-codigo")  # copia e cola
-        self.assertContains(r, "<svg")  # QR Code
+        r = self.client.get(reverse("pre_matricula_pedido", args=[link.token]))
+        self.assertContains(r, "Pague a taxa")
+        self.assertContains(r, "pix-codigo")
+        self.assertContains(r, "<svg")
+
+    def test_aceite_sem_vaga_e_recusado(self):
+        self.enviar_e_aceitar(self.turma)
+        outro = self.link_site()
+        self.enviar(outro, self.turma, nome_crianca="Outra Criança")
+        # a vaga acabou entre o envio e o aceite
+        self.assertEqual(SolicitacaoPreMatricula.objects.count(), 1)
+
+    def test_aceite_so_quando_ha_vaga(self):
+        link_a, link_b = self.link_site(), self.link_site()
+        self.enviar(link_a, self.turma)
+        self.enviar(link_b, self.turma, nome_crianca="Beatriz Lima")  # as duas entram: nenhuma segura vaga ainda
+        self.assertEqual(SolicitacaoPreMatricula.objects.count(), 2)
+        self.aceitar(link_a.solicitacao)
+        r = self.aceitar(link_b.solicitacao)
+        self.assertContains(r, "não tem vagas")
+        link_b.solicitacao.refresh_from_db()
+        self.assertIsNone(link_b.solicitacao.aceita_em)
 
     def test_turma_lotada_aparece_indisponivel_e_bloqueia(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         r = self.client.get(reverse("matricula_online"))
         self.assertContains(r, "Indisponível")
         self.assertContains(r, "Consulte diretamente a escola")
@@ -103,12 +147,12 @@ class VagasETaxaTests(TestCase):
         self.assertEqual(SolicitacaoPreMatricula.objects.count(), 1)
 
     def test_reserva_vencida_libera_a_vaga(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         SolicitacaoPreMatricula.objects.update(reserva_expira_em=timezone.now() - timedelta(minutes=1))
         self.assertEqual(vagas.disponiveis(self.turma), 1)
 
     def test_pago_continua_segurando_a_vaga_mesmo_vencido(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         SolicitacaoPreMatricula.objects.update(
             pagamento_status=Pag.PAGO, reserva_expira_em=timezone.now() - timedelta(days=3))
         self.assertEqual(vagas.disponiveis(self.turma), 0)
@@ -120,22 +164,23 @@ class VagasETaxaTests(TestCase):
         self.assertIsNone(vagas.disponiveis(self.livre))
 
     def test_pedido_rejeitado_libera_a_vaga(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         SolicitacaoPreMatricula.objects.update(status="rejeitada")
         self.assertEqual(vagas.disponiveis(self.turma), 1)
 
     def test_turma_lotada_nao_aparece_na_lista_do_formulario(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         r = self.client.get(reverse("pre_matricula_publica", args=[self.link_site().token]))
         self.assertNotIn(self.turma, list(r.context["form"].fields["turma_desejada"].queryset))
 
     # ---- vaga extra
     def test_link_de_vaga_extra_ignora_o_limite(self):
-        self.enviar(self.link_site(), self.turma)
+        self.enviar_e_aceitar(self.turma)
         extra = LinkPreMatricula.objects.create(ano_letivo=self.ano, criado_por=self.staff, ignora_vagas=True)
         r = self.enviar(extra, self.turma, nome_crianca="Beatriz Lima")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(SolicitacaoPreMatricula.objects.count(), 2)
+        self.aceitar(extra.solicitacao)  # aceita mesmo com a turma lotada
         s = extra.solicitacao
         self.assertEqual((s.taxa_valor, s.pagamento_status), (Decimal("150.00"), Pag.PENDENTE))
 
@@ -153,35 +198,38 @@ class VagasETaxaTests(TestCase):
     def test_taxa_zero_no_link_isenta(self):
         link = LinkPreMatricula.objects.create(ano_letivo=self.ano, criado_por=self.staff, valor_taxa=Decimal("0"))
         self.enviar(link, self.livre)
-        self.assertEqual(link.solicitacao.pagamento_status, Pag.NAO_EXIGIDO)
+        self.aceitar(link.solicitacao)
+        self.assertEqual((link.solicitacao.taxa_valor, link.solicitacao.pagamento_status), (0, Pag.NAO_EXIGIDO))
+        self.assertIsNotNone(link.solicitacao.aceita_em)
 
     def test_sem_taxa_configurada_nao_cobra(self):
         self.cfg.taxa_matricula_online = None
         self.cfg.save()
-        self.enviar(self.link_site(), self.livre)
+        link = self.link_site()
+        self.enviar(link, self.livre)
+        self.aceitar(link.solicitacao)
         self.assertEqual(SolicitacaoPreMatricula.objects.get().pagamento_status, Pag.NAO_EXIGIDO)
 
     # ---- pagamento (família e equipe)
     def test_pagina_do_pedido_e_renovacao_da_reserva(self):
-        link = self.link_site()
-        self.enviar(link, self.turma)
+        link = self.enviar_e_aceitar(self.turma)
         SolicitacaoPreMatricula.objects.update(reserva_expira_em=timezone.now() - timedelta(hours=1))
         r = self.client.get(reverse("pre_matricula_pedido", args=[link.token]))
         self.assertContains(r, "Pague a taxa")
         self.assertTrue(link.solicitacao.reserva_ativa)
 
     def test_reserva_vencida_e_turma_tomada_por_outro(self):
-        link = self.link_site()
-        self.enviar(link, self.turma)
+        link = self.enviar_e_aceitar(self.turma)
         SolicitacaoPreMatricula.objects.update(reserva_expira_em=timezone.now() - timedelta(hours=1))
-        self.enviar(self.link_site(), self.turma, nome_crianca="Outra Criança")  # pega a vaga liberada
+        outro = self.link_site()
+        self.enviar(outro, self.turma, nome_crianca="Outra Criança")
+        self.aceitar(outro.solicitacao)  # a escola aceita outra família na vaga liberada
         r = self.client.get(reverse("pre_matricula_pedido", args=[link.token]))
         self.assertContains(r, "sem vagas")
         self.assertNotContains(r, "Pague a taxa")
 
     def test_equipe_confirma_pagamento(self):
-        link = self.link_site()
-        self.enviar(link, self.turma)
+        link = self.enviar_e_aceitar(self.turma)
         s = link.solicitacao
         url = reverse("pre_matricula_analisar", args=[s.pk])
         self.client.force_login(self.staff)
@@ -193,7 +241,7 @@ class VagasETaxaTests(TestCase):
 
     def test_aprovar_sem_pagar_exige_confirmacao(self):
         link = self.link_site()
-        self.enviar(link, self.livre)
+        self.enviar(link, self.livre)  # taxa de R$ 150 prevista, ainda não cobrada
         s = link.solicitacao
         url = reverse("pre_matricula_analisar", args=[s.pk])
         self.client.force_login(self.staff)
@@ -205,21 +253,56 @@ class VagasETaxaTests(TestCase):
         self.assertTrue(Aluno.objects.exists())
 
     def test_dispensar_taxa(self):
-        link = self.link_site()
-        self.enviar(link, self.livre)
+        link = self.enviar_e_aceitar(self.livre)
         s = link.solicitacao
         self.client.force_login(self.staff)
         self.client.post(reverse("pre_matricula_analisar", args=[s.pk]), {"acao": "dispensar_taxa"})
         s.refresh_from_db()
         self.assertEqual((s.pagamento_status, s.taxa_valor), (Pag.NAO_EXIGIDO, 0))
 
-    def test_emails_citam_a_taxa(self):
-        self.enviar(self.link_site(), self.turma)
+    def test_emails_do_novo_fluxo(self):
+        link = self.link_site()
+        self.enviar(link, self.turma)
+        # no envio: a família é avisada de que o pagamento vem depois do aceite
         familia = [m for m in mail.outbox if "paula@example.com" in m.to][0]
         self.assertIn("150,00", familia.body)
-        self.assertIn("/pedido/", familia.body)
-        equipe = [m for m in mail.outbox if "direcao@margaretschool.com.br" in m.to][0]
-        self.assertIn("aguardando pagamento", equipe.body)
+        self.assertIn("link para pagar", familia.body)
+        self.assertNotIn("/pedido/#pagamento", familia.body)
+        direcao = [m for m in mail.outbox if "direcao@margaretschool.com.br" in m.to][0]
+        self.assertIn("será cobrada quando o pedido for aceito", direcao.body)
+        mail.outbox.clear()
+        # no aceite: sai o link de pagamento
+        self.aceitar(link.solicitacao)
+        aceite = mail.outbox[0]
+        self.assertEqual(aceite.to, ["paula@example.com"])
+        self.assertIn("foi aceito", aceite.body)
+        self.assertIn("R$ 150,00", aceite.body)
+        self.assertIn("/pedido/#pagamento", aceite.body)
+        self.assertIn("Documentos que ainda faltam", aceite.body)  # e já cobra o que falta
+
+    def test_reenviar_aceite_e_cobrar_documentos(self):
+        link = self.enviar_e_aceitar(self.turma)
+        mail.outbox.clear()
+        self.client.force_login(self.staff)
+        url = reverse("pre_matricula_analisar", args=[link.solicitacao.pk])
+        self.client.post(url, {"acao": "reenviar_aceite"})
+        self.client.post(url, {"acao": "cobrar_documentos"})
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("foi aceito", mail.outbox[0].body)
+        self.assertIn("precisamos dos documentos", mail.outbox[1].body)
+
+    def test_painel_da_equipe_mostra_aceite(self):
+        link = self.link_site()
+        self.enviar(link, self.turma)
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("pre_matricula_analisar", args=[link.solicitacao.pk]))
+        self.assertContains(r, "Aceitar e enviar link de pagamento")
+        self.assertContains(r, "Será cobrada quando o pedido for aceito")
+
+    def test_so_pedidos_aceitos_seguram_vaga_e_antigos_continuam(self):
+        # o aceite é que reserva: dois pedidos pendentes de análise não travam a turma
+        self.enviar(self.link_site(), self.turma)
+        self.assertEqual(vagas.disponiveis(self.turma), 1)
 
     def test_links_do_site_nao_usados_ficam_fora_da_lista_da_equipe(self):
         self.link_site()

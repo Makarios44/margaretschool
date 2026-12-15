@@ -23,7 +23,7 @@ from matriculas.models import Turma
 
 from . import asaas, pix, vagas
 from .arquivos import salvar_documentos
-from .avisos import confirmar_para_familia, notificar_solicitacao
+from .avisos import avisar_aceite, cobrar_documentos, confirmar_para_familia, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, DocumentosForm, SolicitacaoPreMatriculaForm
 from .models import DocumentoPreMatricula, LinkPreMatricula, SolicitacaoPreMatricula
 
@@ -226,11 +226,8 @@ def documento_arquivo(request, pk):
 
 # ---------- formulário público (família) ----------
 def _preparar_cobranca(solicitacao, link):
-    taxa = link.taxa_efetiva
-    if taxa > 0:
-        solicitacao.taxa_valor = taxa
-        solicitacao.pagamento_status = SolicitacaoPreMatricula.Pagamento.PENDENTE
-        solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
+    """Só registra a taxa prevista. A cobrança acontece depois que a escola analisa e aceita o pedido."""
+    solicitacao.taxa_valor = link.taxa_efetiva
 
 
 @require_http_methods(["GET", "POST"])
@@ -271,7 +268,6 @@ def formulario_publico(request, token):
             if lotada:
                 form.add_error("turma_desejada", "Esta turma acabou de ficar sem vagas. Escolha outra ou consulte a escola.")
             else:
-                asaas.criar_cobranca_pix(solicitacao)
                 notificar_solicitacao(request, solicitacao)
                 confirmar_para_familia(solicitacao, request)
                 return render(request, "pre_matriculas/enviado.html", {
@@ -388,6 +384,44 @@ def _efetivar(solicitacao, d, existente):
     return matricula
 
 
+def _aceitar(request, solicitacao):
+    """Aceita o pedido: reserva a vaga, cobra a taxa (se houver) e deixa pronto o e-mail com o link de pagamento."""
+    Pag = SolicitacaoPreMatricula.Pagamento
+    turma = solicitacao.turma_desejada
+    with transaction.atomic():
+        if turma:
+            Turma.objects.select_for_update().get(pk=turma.pk)
+            if not solicitacao.link.ignora_vagas and not vagas.tem_vaga(turma):
+                messages.error(request, f"A turma {turma.nome} não tem vagas. Use um link de vaga extra ou escolha outra turma.")
+                return False
+        solicitacao.aceita_em = timezone.now()
+        solicitacao.status = Status.EM_ANALISE
+        campos = ["aceita_em", "status"]
+        if solicitacao.taxa_valor and solicitacao.taxa_valor > 0 and solicitacao.pagamento_status != Pag.PAGO:
+            solicitacao.pagamento_status = Pag.PENDENTE
+            solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
+            campos += ["pagamento_status", "reserva_expira_em"]
+        solicitacao.save(update_fields=campos)
+    if solicitacao.aguardando_pagamento:
+        asaas.criar_cobranca_pix(solicitacao)
+    return True
+
+
+def _reabrir_reserva(request, solicitacao):
+    """Reenvio do aviso com a reserva vencida: renova o prazo se ainda houver vaga."""
+    if solicitacao.aguardando_pagamento and not solicitacao.reserva_ativa:
+        turma = solicitacao.turma_desejada
+        with transaction.atomic():
+            if turma:
+                Turma.objects.select_for_update().get(pk=turma.pk)
+                if not solicitacao.link.ignora_vagas and not vagas.tem_vaga(turma):
+                    messages.error(request, f"A reserva venceu e a turma {turma.nome} já não tem vagas.")
+                    return False
+            solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
+            solicitacao.save(update_fields=["reserva_expira_em"])
+    return True
+
+
 @staff_required
 @require_http_methods(["GET", "POST"])
 def analisar_solicitacao(request, pk):
@@ -406,7 +440,32 @@ def analisar_solicitacao(request, pk):
             solicitacao.save(update_fields=["status"])
             messages.success(request, "Solicitação marcada como em análise.")
         return redirect("pre_matricula_analisar", pk=pk)
-    if acao in ("confirmar_pagamento", "dispensar_taxa") and solicitacao.aguardando_pagamento:
+    em_andamento = solicitacao.status in (Status.RECEBIDA, Status.EM_ANALISE)
+    if acao == "aceitar" and em_andamento and not solicitacao.aceita:
+        if _aceitar(request, solicitacao):
+            if solicitacao.email:
+                avisar_aceite(solicitacao, request)
+                messages.success(request, f"Pedido aceito. E-mail enviado para {solicitacao.email}"
+                                 + (" com o link de pagamento." if solicitacao.aguardando_pagamento else "."))
+            else:
+                messages.warning(request, "Pedido aceito, mas a família não informou e-mail. Copie o link do pedido e envie por WhatsApp.")
+        return redirect("pre_matricula_analisar", pk=pk)
+    if acao == "reenviar_aceite" and em_andamento and solicitacao.aceita:
+        if solicitacao.email and _reabrir_reserva(request, solicitacao):
+            avisar_aceite(solicitacao, request)
+            messages.success(request, f"E-mail reenviado para {solicitacao.email}.")
+        elif not solicitacao.email:
+            messages.warning(request, "A família não informou e-mail.")
+        return redirect("pre_matricula_analisar", pk=pk)
+    if acao == "cobrar_documentos" and em_andamento and solicitacao.documentos_faltando:
+        if solicitacao.email:
+            cobrar_documentos(solicitacao, request)
+            messages.success(request, f"Cobrança de documentos enviada para {solicitacao.email}.")
+        else:
+            messages.warning(request, "A família não informou e-mail. Copie o link dos documentos e envie por WhatsApp.")
+        return redirect("pre_matricula_analisar", pk=pk)
+    if acao in ("confirmar_pagamento", "dispensar_taxa") and (
+            solicitacao.aguardando_pagamento or (acao == "dispensar_taxa" and solicitacao.taxa_em_aberto)):
         Pag = SolicitacaoPreMatricula.Pagamento
         if acao == "confirmar_pagamento":
             solicitacao.pagamento_status, solicitacao.pago_em, solicitacao.pagamento_forma = Pag.PAGO, timezone.now(), "pix"
@@ -440,9 +499,9 @@ def analisar_solicitacao(request, pk):
             elif (turma.vagas is not None and turma.ocupacao >= turma.vagas
                   and not solicitacao.link.ignora_vagas):
                 form.add_error("turma", "Esta turma não possui vagas disponíveis.")
-            elif solicitacao.aguardando_pagamento and not request.POST.get("aprovar_sem_pagamento"):
-                form.add_error(None, "A taxa de matrícula ainda não foi paga. Confirme o pagamento acima, "
-                                     "dispense a taxa ou marque que quer aprovar mesmo assim.")
+            elif solicitacao.taxa_em_aberto and not request.POST.get("aprovar_sem_pagamento"):
+                form.add_error(None, "A taxa de matrícula ainda não foi paga. Aceite o pedido para enviar o link de pagamento, "
+                                     "confirme o pagamento, dispense a taxa ou marque que quer aprovar mesmo assim.")
             elif existente and not d["usar_aluno_existente"]:
                 form.add_error(None, f"Já existe um aluno com este nome e data de nascimento ({existente.nome}). "
                                      "Marque \"Usar o cadastro existente\" para só criar a matrícula, "

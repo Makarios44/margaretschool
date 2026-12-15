@@ -327,10 +327,11 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 ## Matrícula pelo site: taxa, vagas limitadas e vaga extra
 
 - **Configuração** (Administração → Dados da escola → *Matrícula pelo site*): abrir/fechar a matrícula online, ano letivo, **taxa de matrícula (R$)**, horas de reserva da vaga, aviso de "sem vagas" e a **chave PIX** da escola (gera QR Code e PIX copia e cola).
-- **Vagas**: o limite é o campo *Vagas* da turma (em branco = sem limite). Contam matrículas ativas + pedidos online que seguram vaga (pago, sem cobrança, ou com a reserva ainda valendo). Reserva vencida sem pagamento devolve a vaga. O envio é conferido com a turma travada no banco, então duas famílias não levam a mesma última vaga.
+- **Vagas**: o limite é o campo *Vagas* da turma (em branco = sem limite). Contam matrículas ativas + pedidos online **aceitos** que seguram vaga (pago, sem cobrança, ou com a reserva ainda valendo). Pedido ainda não aceito não segura vaga. Reserva vencida sem pagamento devolve a vaga. O envio é conferido com a turma travada no banco, então duas famílias não levam a mesma última vaga.
 - **Página pública `/matricula/`**: lista as turmas com "N vagas"; as lotadas aparecem como *Indisponível* com o aviso para consultar a escola. Quando todas esgotam, mostra o telefone da escola.
 - **Vaga extra**: em *Pré-matrículas → Novo link*, marque "Vaga extra" para gerar um link que ignora o limite; a família preenche e paga normalmente. Dá para definir uma taxa só para aquele link (0 = isenta). Rematrícula por link não cobra taxa, salvo se o link tiver valor.
-- **Pagamento**: depois de enviar, a família vê valor, prazo e PIX (também enviado por e-mail, com link `/pre-matricula/<token>/pedido/` para voltar e pagar). Por enquanto a confirmação é manual: a secretaria confere o PIX (identificador = protocolo) e clica em **Confirmar pagamento recebido** na análise do pedido; também pode **dispensar a taxa**. Aprovar sem taxa paga exige marcar a confirmação.
+- **Fluxo (aceite antes do pagamento)**: a família envia a pré-matrícula **sem pagar**; o pedido fica *em análise* (a família recebe e-mail de recebimento dizendo que a taxa só será cobrada se o pedido for aceito). Na análise, a secretaria clica em **Aceitar e enviar link de pagamento**: o sistema reserva a vaga (só se a turma tiver vaga, salvo link de vaga extra), cria a cobrança e envia o e-mail de aceite com o link de pagamento e a lista dos documentos que faltam. Há também **Reenviar e-mail de aceite** e **Cobrar documentos por e-mail**. Pedidos antigos que já tinham cobrança foram marcados como aceitos pela migração.
+- **Pagamento**: depois do aceite, a família vê valor, prazo e PIX na página `/pre-matricula/<token>/pedido/` (também enviada por e-mail). Por enquanto a confirmação é manual: a secretaria confere o PIX (identificador = protocolo) e clica em **Confirmar pagamento recebido** na análise do pedido; também pode **dispensar a taxa**. Aprovar sem taxa paga exige marcar a confirmação.
 - A integração automática (Asaas/outro, com baixa por webhook) pode ser ligada depois sem mudar esse fluxo: basta marcar `pagamento_status = pago` quando o webhook chegar.
 
 
@@ -342,7 +343,7 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 
 ## Cobrança automática pelo Asaas (PIX)
 
-Com `ASAAS_API_KEY` definida, cada pedido de matrícula com taxa gera uma cobrança PIX no Asaas; a família vê o QR Code/copia e cola da cobrança e o pagamento é **baixado sozinho** pelo webhook (a direção e a família recebem e-mail). Sem a chave, vale o PIX estático com confirmação manual. Se o Asaas falhar na hora do pedido, o sistema cai no PIX estático e o pedido não se perde.
+Com `ASAAS_API_KEY` definida, cada pedido **aceito** com taxa gera uma cobrança PIX no Asaas; a família vê o QR Code/copia e cola da cobrança e o pagamento é **baixado sozinho** pelo webhook (a direção e a família recebem e-mail). Sem a chave, vale o PIX estático com confirmação manual. Se o Asaas falhar na hora do pedido, o sistema cai no PIX estático e o pedido não se perde.
 
 Variáveis (Railway): `ASAAS_API_KEY` (chave de teste contém `hmlg` e usa o sandbox; chave de produção usa `api.asaas.com`; `ASAAS_SANDBOX=1/0` força) e `ASAAS_WEBHOOK_TOKEN` (32–255 caracteres, sem espaços, diferente da chave de API).
 

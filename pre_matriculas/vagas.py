@@ -11,9 +11,10 @@ Pagamento = SolicitacaoPreMatricula.Pagamento
 
 
 def seguradas(turma):
-    """Pedidos ainda não efetivados que ocupam uma vaga: sem cobrança, pagos ou com a reserva ainda valendo."""
+    """Pedidos aceitos pela escola e ainda não efetivados que ocupam uma vaga: sem cobrança, pagos ou com a
+    reserva ainda valendo. Pedido que só foi enviado, sem aceite, não segura vaga."""
     return SolicitacaoPreMatricula.objects.filter(
-        turma_desejada=turma, status__in=[Status.RECEBIDA, Status.EM_ANALISE],
+        turma_desejada=turma, status__in=[Status.RECEBIDA, Status.EM_ANALISE], aceita_em__isnull=False,
     ).filter(
         Q(pagamento_status__in=[Pagamento.NAO_EXIGIDO, Pagamento.PAGO])
         | Q(pagamento_status=Pagamento.PENDENTE, reserva_expira_em__gt=timezone.now())

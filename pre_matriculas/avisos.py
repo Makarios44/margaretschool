@@ -45,6 +45,8 @@ def _docs(solicitacao):
 def _taxa(solicitacao):
     if solicitacao.taxa_valor and solicitacao.taxa_valor > 0:
         valor = f"R$ {solicitacao.taxa_valor:.2f}".replace(".", ",")
+        if not solicitacao.aceita and solicitacao.pagamento_status != "pago":
+            return f"{valor} — será cobrada quando o pedido for aceito"
         return f"{valor} — {solicitacao.get_pagamento_status_display().lower()}"
     return "sem cobrança"
 
@@ -54,39 +56,47 @@ def _e(valor):
     return escape(valor)
 
 
+def _url_pedido(solicitacao, request, ancora=""):
+    if request is None:
+        return ""
+    return request.build_absolute_uri(reverse("pre_matricula_pedido", args=[solicitacao.link.token])) + ancora
+
+
+def _bloco_documentos(solicitacao, request):
+    """(texto, html) com o que ainda falta enviar; vazio se estiver completo."""
+    faltando = solicitacao.documentos_faltando
+    if not faltando:
+        return "", ""
+    link = _url_pedido(solicitacao, request, "#documentos")
+    texto = ("\nDocumentos que ainda faltam:\n" + "\n".join(f"- {r}" for _, r in faltando)
+             + f"\nEnvie fotos ou PDF por aqui: {link}\n")
+    html = ("<p><strong>Documentos que ainda faltam:</strong></p><ul>" + "".join(f"<li>{_e(r)}</li>" for _, r in faltando)
+            + f'</ul><p><a href="{link}">Enviar documentos</a></p>')
+    return texto, html
+
+
+def _valor(solicitacao):
+    return f"R$ {solicitacao.taxa_valor:.2f}".replace(".", ",")
+
+
 def confirmar_para_familia(solicitacao, request=None):
-    """Confirmação ao responsável (se informou e-mail e o envio estiver configurado)."""
+    """Confirmação de recebimento ao responsável. A taxa só é cobrada depois que a escola aceitar o pedido."""
     if not solicitacao.email:
         return
     escola = settings.ESCOLA["nome"]
-    rematricula = solicitacao.link.e_rematricula
-    tipo = "rematrícula" if rematricula else "matrícula"
-    faltando = solicitacao.documentos_faltando
-    if faltando:
-        link_docs = (request.build_absolute_uri(reverse("pre_matricula_pedido", args=[solicitacao.link.token])) + "#documentos") if request else ""
-        docs_txt = ("\nDocumentos que ainda faltam:\n" + "\n".join(f"- {r}" for _, r in faltando)
-                    + f"\nEnvie fotos ou PDF por aqui: {link_docs}\n")
-        docs_html = ("<p><strong>Documentos que ainda faltam:</strong></p><ul>" + "".join(f"<li>{_e(r)}</li>" for _, r in faltando)
-                     + f'</ul><p><a href="{link_docs}">Enviar documentos</a></p>')
+    tipo = "rematrícula" if solicitacao.link.e_rematricula else "matrícula"
+    docs_txt, docs_html = _bloco_documentos(solicitacao, request)
+    if solicitacao.taxa_valor and solicitacao.taxa_valor > 0:
+        taxa_txt = (f"\nA escola vai analisar o pedido. Se for aceito, você receberá por e-mail o link para pagar a taxa de "
+                    f"matrícula ({_valor(solicitacao)}) e garantir a vaga.\n")
+        taxa_html = (f"<p>A escola vai analisar o pedido. Se for aceito, você receberá por e-mail o link para pagar a "
+                     f"<strong>taxa de matrícula ({_valor(solicitacao)})</strong> e garantir a vaga.</p>")
     else:
-        docs_txt = docs_html = ""
-    cobranca = solicitacao.aguardando_pagamento
-    if cobranca:
-        valor = f"R$ {solicitacao.taxa_valor:.2f}".replace(".", ",")
-        prazo = timezone.localtime(solicitacao.reserva_expira_em).strftime("%d/%m às %H:%M")
-        link_pagar = (request.build_absolute_uri(reverse("pre_matricula_pedido", args=[solicitacao.link.token]))
-                      if request else "")
-        pagar_txt = (f"\nTaxa de matrícula: {valor}. A vaga fica reservada até {prazo}. "
-                     f"Para pagar por PIX, abra: {link_pagar}\n")
-        pagar_html = (f'<p><strong>Taxa de matrícula: {valor}.</strong> A vaga fica reservada até {prazo}.</p>'
-                      f'<p><a href="{link_pagar}" style="background:#01C058;color:#fff;padding:10px 18px;border-radius:10px;'
-                      f'text-decoration:none;font-weight:bold">Pagar por PIX</a></p>')
-    else:
-        pagar_txt = pagar_html = ""
+        taxa_txt = taxa_html = ""
     texto = (
         f"Olá, {solicitacao.nome_responsavel.split()[0]}!\n\n"
         f"Recebemos o pedido de {tipo} de {solicitacao.nome_crianca} para {solicitacao.link.ano_letivo.ano}.\n"
-        f"Número do pedido: {solicitacao.protocolo}\n{pagar_txt}{docs_txt}\n"
+        f"Número do pedido: {solicitacao.protocolo}\n{taxa_txt}{docs_txt}\n"
         f"Próximo passo: a secretaria vai analisar e entrar em contato pelo telefone {solicitacao.telefone}. "
         f"Esta mensagem não significa que a vaga já está confirmada.\n\n"
         f"Dúvidas? Fale com a escola: {settings.ESCOLA['telefone']}\n\n{escola}"
@@ -94,12 +104,50 @@ def confirmar_para_familia(solicitacao, request=None):
     html = (
         f'<p>Olá, <strong>{_e(solicitacao.nome_responsavel.split()[0])}</strong>!</p>'
         f'<p>Recebemos o pedido de {tipo} de <strong>{_e(solicitacao.nome_crianca)}</strong> para {solicitacao.link.ano_letivo.ano}.</p>'
-        f'<p style="font-size:18px">Número do pedido: <strong>{solicitacao.protocolo}</strong></p>{pagar_html}{docs_html}'
+        f'<p style="font-size:18px">Número do pedido: <strong>{solicitacao.protocolo}</strong></p>{taxa_html}{docs_html}'
         f'<p>Próximo passo: a secretaria vai analisar e entrar em contato pelo telefone {_e(solicitacao.telefone)}. '
         f'Esta mensagem não significa que a vaga já está confirmada.</p>'
         f'<p>Dúvidas? Fale com a escola: {_e(settings.ESCOLA["telefone"])}</p><p style="color:#666">{_e(escola)}</p>'
     )
     avisar([solicitacao.email], f"Recebemos o pedido de {tipo} – {escola}", texto, html)
+
+
+def avisar_aceite(solicitacao, request=None):
+    """A escola aceitou o pedido: manda o link de pagamento da taxa (se houver) e cobra os documentos que faltam."""
+    escola = settings.ESCOLA["nome"]
+    nome = solicitacao.nome_responsavel.split()[0]
+    docs_txt, docs_html = _bloco_documentos(solicitacao, request)
+    if solicitacao.aguardando_pagamento:
+        prazo = timezone.localtime(solicitacao.reserva_expira_em).strftime("%d/%m às %H:%M")
+        link = _url_pedido(solicitacao, request, "#pagamento")
+        pagar_txt = (f"\nPara garantir a vaga, pague a taxa de matrícula de {_valor(solicitacao)} por PIX até {prazo}:\n{link}\n")
+        pagar_html = (f"<p>Para garantir a vaga, pague a <strong>taxa de matrícula de {_valor(solicitacao)}</strong> por PIX "
+                      f"até <strong>{prazo}</strong>.</p>"
+                      f'<p><a href="{link}" style="background:#01C058;color:#fff;padding:12px 20px;border-radius:10px;'
+                      f'text-decoration:none;font-weight:bold">Pagar por PIX</a></p>')
+    else:
+        pagar_txt = pagar_html = ""
+    texto = (f"Olá, {nome}!\n\nBoas notícias: o pedido de matrícula de {solicitacao.nome_crianca} "
+             f"(nº {solicitacao.protocolo}) foi aceito pela {escola}.\n{pagar_txt}{docs_txt}\n"
+             f"Dúvidas? Fale com a escola: {settings.ESCOLA['telefone']}\n\n{escola}")
+    html = (f"<p>Olá, <strong>{_e(nome)}</strong>!</p>"
+            f"<p>Boas notícias: o pedido de matrícula de <strong>{_e(solicitacao.nome_crianca)}</strong> "
+            f"(nº {solicitacao.protocolo}) foi <strong>aceito</strong> pela {_e(escola)}.</p>{pagar_html}{docs_html}"
+            f'<p>Dúvidas? Fale com a escola: {_e(settings.ESCOLA["telefone"])}</p><p style="color:#666">{_e(escola)}</p>')
+    avisar([solicitacao.email], f"Pedido aceito – {escola}", texto, html)
+
+
+def cobrar_documentos(solicitacao, request=None):
+    """A secretaria cobra, por e-mail, os documentos que faltam."""
+    escola = settings.ESCOLA["nome"]
+    nome = solicitacao.nome_responsavel.split()[0]
+    docs_txt, docs_html = _bloco_documentos(solicitacao, request)
+    texto = (f"Olá, {nome}!\n\nPara seguir com a matrícula de {solicitacao.nome_crianca} (nº {solicitacao.protocolo}), "
+             f"precisamos dos documentos abaixo.\n{docs_txt}\nDúvidas? Fale com a escola: {settings.ESCOLA['telefone']}\n\n{escola}")
+    html = (f"<p>Olá, <strong>{_e(nome)}</strong>!</p><p>Para seguir com a matrícula de <strong>{_e(solicitacao.nome_crianca)}</strong> "
+            f"(nº {solicitacao.protocolo}), precisamos dos documentos abaixo.</p>{docs_html}"
+            f'<p>Dúvidas? Fale com a escola: {_e(settings.ESCOLA["telefone"])}</p><p style="color:#666">{_e(escola)}</p>')
+    avisar([solicitacao.email], f"Documentos da matrícula – {escola}", texto, html)
 
 
 def avisar_pagamento_recebido(solicitacao, request, reserva_vencida=False):

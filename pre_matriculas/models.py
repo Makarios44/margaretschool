@@ -119,6 +119,8 @@ class SolicitacaoPreMatricula(models.Model):
     pagamento_forma = models.CharField(max_length=20, blank=True)
     # Enquanto o pagamento está pendente, a vaga fica reservada até este momento.
     reserva_expira_em = models.DateTimeField(null=True, blank=True)
+    # A escola analisa o pedido e, se aceitar, cobra a taxa e a vaga fica reservada a partir daqui.
+    aceita_em = models.DateTimeField(null=True, blank=True)
     # Cobrança no Asaas (vazios quando o pagamento é pelo PIX estático da escola)
     asaas_cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
     asaas_url = models.URLField(blank=True)
@@ -164,6 +166,15 @@ class SolicitacaoPreMatricula(models.Model):
     observacoes_secretaria = models.TextField(blank=True)
     aluno_criado = models.ForeignKey(Aluno, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_pre_matricula")
     matricula_criada = models.ForeignKey(Matricula, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_origem")
+
+    @property
+    def aceita(self):
+        return self.aceita_em is not None
+
+    @property
+    def taxa_em_aberto(self):
+        """Há taxa a receber que ainda não foi paga nem dispensada."""
+        return bool(self.taxa_valor and self.taxa_valor > 0 and self.pagamento_status != self.Pagamento.PAGO)
 
     @property
     def documentos_faltando(self):

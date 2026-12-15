@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 from unittest import mock
 
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -37,10 +38,17 @@ class AsaasTests(TestCase):
         self.turma = Turma.objects.create(nome="Jardim I", ano_letivo=self.ano, turno="manha", vagas=2)
         ConfiguracaoEscola.objects.create(taxa_matricula_online=Decimal("150"))
 
-    def enviar(self):
+    def enviar(self, falso=falso_asaas):
+        """Família envia o pedido e a secretaria aceita (é aí que a cobrança é criada no Asaas)."""
         link = LinkPreMatricula.objects.create(ano_letivo=self.ano, origem="site")
-        with mock.patch.object(asaas, "_requisitar", side_effect=falso_asaas) as m:
-            r = self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+        self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+        staff = get_user_model().objects.create_user(f"sec{LinkPreMatricula.objects.count()}", password="x", is_staff=True)
+        self.client.force_login(staff)
+        with mock.patch.object(asaas, "_requisitar", side_effect=falso) as m:
+            self.client.post(reverse("pre_matricula_analisar", args=[link.solicitacao.pk]), {"acao": "aceitar"})
+        self.client.logout()
+        link = LinkPreMatricula.objects.get(pk=link.pk)  # recarrega: a solicitação mudou com o aceite
+        r = self.client.get(reverse("pre_matricula_pedido", args=[link.token]))
         return link, r, m
 
     def webhook(self, evento="PAYMENT_RECEIVED", id_="pay_1", token=TOKEN):
@@ -56,13 +64,18 @@ class AsaasTests(TestCase):
         self.assertContains(r, "confirmado automaticamente")
         self.assertEqual(m.call_count, 3)
 
-    def test_falha_do_asaas_cai_no_pix_estatico(self):
+    def test_envio_do_pedido_nao_cria_cobranca(self):
         link = LinkPreMatricula.objects.create(ano_letivo=self.ano, origem="site")
-        with mock.patch.object(asaas, "_requisitar", side_effect=RuntimeError("fora do ar")):
-            r = self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+        with mock.patch.object(asaas, "_requisitar") as m:
+            self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+        m.assert_not_called()
+        self.assertEqual(link.solicitacao.pagamento_status, "nao_exigido")
+
+    def test_falha_do_asaas_cai_no_pix_estatico(self):
+        link, r, _ = self.enviar(falso=RuntimeError("fora do ar"))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(link.solicitacao.asaas_cobranca_id, "")
-        self.assertEqual(link.solicitacao.pagamento_status, "pendente")
+        self.assertEqual(link.solicitacao.pagamento_status, "pendente")  # aceito e cobrável, pelo PIX estático
 
     def test_webhook_baixa_o_pagamento_e_avisa(self):
         link, _, _ = self.enviar()
@@ -118,7 +131,12 @@ class AsaasTests(TestCase):
         with mock.patch.object(asaas, "_requisitar") as m:
             link = LinkPreMatricula.objects.create(ano_letivo=self.ano, origem="site")
             self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+            staff = get_user_model().objects.create_user("sec", password="x", is_staff=True)
+            self.client.force_login(staff)
+            self.client.post(reverse("pre_matricula_analisar", args=[link.solicitacao.pk]), {"acao": "aceitar"})
         m.assert_not_called()
+        link.solicitacao.refresh_from_db()
+        self.assertEqual(link.solicitacao.pagamento_status, "pendente")
 
     def test_ambiente_pela_chave(self):
         self.assertIn("sandbox", asaas._base())

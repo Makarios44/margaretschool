@@ -11,6 +11,12 @@
     <p class="display-6 fw-bold mb-4" style="color:#007CFC" id="protocolo">{{ solicitacao.protocolo }}</p>
     {% if reserva_perdida %}
     <div class="alert alert-warning text-start" role="alert"><strong>O prazo da reserva terminou e a turma está sem vagas.</strong> Fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong> informando o número do pedido.</div>
+    {% elif not solicitacao.aceita and solicitacao.status != "rejeitada" and solicitacao.status != "aprovada" %}
+    <div class="alert alert-info text-start" role="status" id="analise">
+      <strong>Seu pedido está em análise.</strong> A escola vai avaliar e avisar por e-mail
+      {% if solicitacao.taxa_valor > 0 %}e, se o pedido for aceito, enviar o link para pagar a taxa de matrícula (<strong>R$ {{ solicitacao.taxa_valor|floatformat:2 }}</strong>) e garantir a vaga{% endif %}.
+      Guarde o número do pedido.
+    </div>
     {% elif pagamento %}
     <div class="text-start mb-4 p-3" style="border:2px solid #01C058;border-radius:14px" id="pagamento">
       <h2 class="h5 mb-1">Pague a taxa de matrícula</h2>
@@ -28,6 +34,8 @@
     </div>
     {% elif solicitacao.pagamento_status == "pago" %}
     <div class="alert alert-success text-start" role="status"><strong>Pagamento confirmado.</strong> A vaga está garantida enquanto a secretaria finaliza a matrícula.</div>
+    {% elif solicitacao.aceita and solicitacao.status != "aprovada" %}
+    <div class="alert alert-success text-start" role="status"><strong>Pedido aceito pela escola.</strong> A secretaria vai entrar em contato para finalizar a matrícula.</div>
     {% endif %}
     {% if aceita_documentos %}
     <div class="text-start mb-4 p-3" style="border:2px solid {% if faltando %}#f4a100{% else %}#01C058{% endif %};border-radius:14px" id="documentos">
@@ -58,7 +66,7 @@
       <h2 class="h5">O que acontece agora</h2>
       <ol class="mb-0">
         <li>A secretaria confere os dados.</li>
-        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para combinar os próximos passos{% if pagamento %} e confirmar o pagamento da taxa{% endif %}.</li>
+        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para combinar os próximos passos{% if solicitacao.taxa_valor > 0 %} e combinar o pagamento da taxa{% endif %}.</li>
         <li>Depois da confirmação, a matrícula é efetivada.</li>
       </ol>
     </div>
