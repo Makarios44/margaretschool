@@ -12,9 +12,10 @@
   </form>
   {% if turmas %}
   <div class="table-responsive"><table class="table table-ms align-middle">
-    <thead><tr><th>Turma</th><th>Ano</th><th>Turno</th><th>Etapa</th><th class="text-end">Alunos / vagas</th><th><span class="visually-hidden">Ações</span></th></tr></thead>
+    <thead><tr><th>Turma</th><th>Ano</th><th>Turno</th><th>Etapa</th><th class="text-end">Mensalidade</th><th class="text-end">Alunos / vagas</th><th><span class="visually-hidden">Ações</span></th></tr></thead>
     <tbody>{% for t in turmas %}
       <tr><td><strong>{{ t.nome }}</strong></td><td>{{ t.ano_letivo.ano }}</td><td>{{ t.get_turno_display }}</td><td>{{ t.get_etapa_display }}</td>
+        <td class="text-end">{% if t.mensalidade is not None %}R$ {{ t.mensalidade|floatformat:"2g" }}{% else %}<span class="text-secondary">pela tabela</span>{% endif %}</td>
         <td class="text-end">{{ t.ocupadas }}{% if t.vagas %} / {{ t.vagas }}{% if t.ocupadas >= t.vagas %} <span class="badge-alert">Lotada</span>{% endif %}{% endif %}</td>
         <td class="text-end"><a class="btn btn-outline-primary btn-sm" href="{% url 'adm_turma_editar' t.pk %}">Editar</a>
           {% if not t.ocupadas %}<form method="post" action="{% url 'adm_turma_excluir' t.pk %}" class="d-inline" onsubmit="return confirm('Excluir a turma {{ t.nome|escapejs }}?');">{% csrf_token %}<button class="btn btn-outline-danger btn-sm" type="submit">Excluir</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>

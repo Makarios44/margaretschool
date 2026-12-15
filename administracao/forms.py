@@ -52,7 +52,7 @@ class AnoLetivoForm(BootstrapFormMixin, forms.ModelForm):
 class TurmaForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = Turma
-        fields = ["nome", "ano_letivo", "turno", "etapa", "vagas"]
+        fields = ["nome", "ano_letivo", "turno", "etapa", "vagas", "mensalidade"]
 
 
 PERFIS = [

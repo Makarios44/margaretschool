@@ -66,6 +66,11 @@ class Turma(models.Model):
                   "Confira a etapa de cada turma.",
     )
     vagas = models.PositiveSmallIntegerField("Vagas", null=True, blank=True)
+    mensalidade = models.DecimalField(
+        "Mensalidade da turma (R$)", max_digits=8, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+        help_text="Sugerida ao matricular nesta turma. Em branco = usa a tabela de valores da escola "
+                  "(etapa + turno) em Dados da escola.")
 
     class Meta:
         ordering = ["-ano_letivo__ano", "nome", "turno"]

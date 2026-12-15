@@ -102,6 +102,8 @@ def mensalidade_sugerida(turma):
 
     if turma is None:
         return None
+    if turma.mensalidade is not None:  # valor definido na própria turma tem prioridade
+        return turma.mensalidade
     cfg = _config() or ConfiguracaoEscola()  # sem cadastro salvo, vale a tabela padrão
     nivel = "fundamental" if turma.etapa == Etapa.FUNDAMENTAL_INICIAIS else "infantil"
     regime = "integral" if turma.turno == Turno.INTEGRAL else "parcial"

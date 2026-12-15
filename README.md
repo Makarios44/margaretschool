@@ -355,3 +355,5 @@ Na página de qualquer matrícula (nova ou de aluno já cadastrado) há o painel
 ## Tabela de mensalidades
 
 Em *Administração → Dados da escola → Tabela de mensalidades* ficam os 4 valores (sem refeições): Educação Infantil e Ensino Fundamental, cada um em tempo integral (turma de turno *Integral*) e em meio período (turno *Manhã* ou *Tarde*). Valores atuais: Infantil integral R$ 898,00 · Fundamental integral R$ 995,00 · Infantil meio período R$ 459,00 · Fundamental meio período R$ 469,00. Ao escolher a turma numa nova matrícula, ou ao aprovar uma pré-matrícula, a mensalidade vem preenchida com o valor da tabela e continua editável (bolsas, acordos). Matrículas já feitas não mudam.
+
+**Mensalidade por turma:** cada turma tem o campo *Mensalidade da turma (R$)* (em *Administração → Turmas*). Ele tem prioridade sobre a tabela de valores; em branco, vale a tabela (etapa + turno). Ao atualizar o sistema, turmas sem valor que tenham o preço escrito ao lado do nome (ex.: "… (sem refeições) 995") recebem esse valor automaticamente; as demais ficam em branco.

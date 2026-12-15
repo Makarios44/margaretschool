@@ -128,7 +128,7 @@ def turma_excluir(request, pk):
 @staff_required
 @require_POST
 def turmas_copiar(request):
-    """Copia as turmas de um ano para outro (nome, turno, etapa e vagas), sem repetir as que já existem."""
+    """Copia as turmas de um ano para outro (nome, turno, etapa, vagas e mensalidade), sem repetir as que já existem."""
     origem = get_object_or_404(AnoLetivo, pk=request.POST.get("origem"))
     destino = get_object_or_404(AnoLetivo, pk=request.POST.get("destino"))
     if origem.pk == destino.pk:
@@ -137,7 +137,7 @@ def turmas_copiar(request):
     criadas = 0
     for t in Turma.objects.filter(ano_letivo=origem):
         _, novo = Turma.objects.get_or_create(
-            nome=t.nome, ano_letivo=destino, turno=t.turno, defaults={"etapa": t.etapa, "vagas": t.vagas})
+            nome=t.nome, ano_letivo=destino, turno=t.turno, defaults={"etapa": t.etapa, "vagas": t.vagas, "mensalidade": t.mensalidade})
         criadas += novo
     messages.success(request, f"{criadas} turma(s) copiada(s) de {origem.ano} para {destino.ano}.")
     return redirect(f"/administracao/turmas/?ano={destino.pk}")
