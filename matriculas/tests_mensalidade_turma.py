@@ -36,3 +36,18 @@ class MensalidadeDaTurmaTests(TestCase):
     def test_sem_valor_na_turma_usa_a_tabela(self):
         t = Turma.objects.create(nome="Baby Class", ano_letivo=self.ano, turno="tarde", etapa="infantil_creche")
         self.assertEqual(configuracao.mensalidade_sugerida(t), Decimal("459.00"))
+
+
+class BabyClassTests(TestCase):
+    def test_migracao_define_459_so_quando_vazio(self):
+        from django.apps import apps
+        m7 = importlib.import_module("matriculas.migrations.0007_baby_class_mensalidade")
+        ano = AnoLetivo.objects.create(ano=2027, atual=True)
+        vazia = Turma.objects.create(nome="Baby Class", ano_letivo=ano, turno="tarde")
+        ja_tem = Turma.objects.create(nome="baby class", ano_letivo=ano, turno="manha", mensalidade=Decimal("500"))
+        outra = Turma.objects.create(nome="Maternal", ano_letivo=ano, turno="manha")
+        m7.definir_valor(apps, None)
+        for t in (vazia, ja_tem, outra):
+            t.refresh_from_db()
+        self.assertEqual((vazia.mensalidade, ja_tem.mensalidade, outra.mensalidade),
+                         (Decimal("459.00"), Decimal("500.00"), None))
