@@ -6,8 +6,21 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from django.core.files.storage import FileSystemStorage
+
 from alunos.models import Aluno, Responsavel
 from matriculas.models import AnoLetivo, Matricula, Turma
+
+
+def armazenamento_privado():
+    """Documentos dos alunos ficam FORA de MEDIA_ROOT e só saem pelo sistema, para a equipe logada."""
+    return FileSystemStorage(location=settings.MIDIA_PRIVADA)
+
+
+def caminho_documento(instance, nome_original):
+    from .arquivos import nome_seguro
+
+    return nome_seguro(instance, nome_original)
 
 
 def gerar_token():
@@ -153,6 +166,18 @@ class SolicitacaoPreMatricula(models.Model):
     matricula_criada = models.ForeignKey(Matricula, null=True, blank=True, on_delete=models.PROTECT, related_name="solicitacoes_origem")
 
     @property
+    def documentos_faltando(self):
+        """Tipos de documento obrigatórios que ainda não foram enviados (só para matrícula nova)."""
+        if self.link.e_rematricula:
+            return []
+        enviados = set(self.documentos.values_list("tipo", flat=True))
+        return [(valor, rotulo) for valor, rotulo in DocumentoPreMatricula.Tipo.choices if valor not in enviados]
+
+    @property
+    def documentos_completos(self):
+        return not self.documentos_faltando
+
+    @property
     def reserva_ativa(self):
         return bool(self.reserva_expira_em and self.reserva_expira_em > timezone.now())
 
@@ -172,3 +197,25 @@ class SolicitacaoPreMatricula(models.Model):
 
     def __str__(self):
         return f"{self.nome_crianca} — {self.get_status_display()}"
+
+
+class DocumentoPreMatricula(models.Model):
+    class Tipo(models.TextChoices):
+        CERTIDAO = "certidao", "Certidão de nascimento da criança"
+        VACINA = "vacina", "Cartão de vacina"
+        RESPONSAVEL = "responsavel", "RG e CPF do responsável"
+        RESIDENCIA = "residencia", "Comprovante de residência"
+
+    solicitacao = models.ForeignKey(SolicitacaoPreMatricula, on_delete=models.CASCADE, related_name="documentos")
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    arquivo = models.FileField(upload_to=caminho_documento, storage=armazenamento_privado, max_length=150)
+    nome_original = models.CharField(max_length=150)
+    content_type = models.CharField(max_length=40)
+    tamanho = models.PositiveIntegerField(default=0)
+    enviado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["tipo", "enviado_em"]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} — {self.nome_original}"

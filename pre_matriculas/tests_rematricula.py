@@ -105,7 +105,7 @@ class RematriculaPorLinkTests(Base):
         self.client.logout()
         self.client.post(reverse("pre_matricula_publica", args=[link.token]), self.dados())
         r = self.client.get(reverse("pre_matricula_publica", args=[link.token]))
-        self.assertEqual(r.status_code, 410)
+        self.assertRedirects(r, reverse("pre_matricula_pedido", args=[link.token]))  # não abre o formulário de novo
 
 
 @override_settings(**LOCMEM)

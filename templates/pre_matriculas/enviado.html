@@ -29,6 +29,31 @@
     {% elif solicitacao.pagamento_status == "pago" %}
     <div class="alert alert-success text-start" role="status"><strong>Pagamento confirmado.</strong> A vaga está garantida enquanto a secretaria finaliza a matrícula.</div>
     {% endif %}
+    {% if aceita_documentos %}
+    <div class="text-start mb-4 p-3" style="border:2px solid {% if faltando %}#f4a100{% else %}#01C058{% endif %};border-radius:14px" id="documentos">
+      <h2 class="h5 mb-1">Documentos</h2>
+      {% if faltando %}
+      <p class="mb-2"><strong>Faltam {{ faltando|length }} documento{{ faltando|length|pluralize }}.</strong> A matrícula só é concluída com todos eles.</p>
+      <ul class="mb-3">{% for valor, rotulo in faltando %}<li>{{ rotulo }}</li>{% endfor %}</ul>
+      {% else %}
+      <p class="mb-2"><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i> <strong>Todos os documentos foram recebidos.</strong> Obrigado!</p>
+      {% endif %}
+      {% if documentos %}<p class="small text-secondary mb-2">Recebidos: {% for d in documentos %}{{ d.get_tipo_display }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+      {% if faltando %}
+      <form method="post" action="{% url 'pre_matricula_documentos' solicitacao.link.token %}" enctype="multipart/form-data" class="row g-3">{% csrf_token %}
+        {% for e in docs_form.non_field_errors %}<div class="col-12"><div class="invalid-feedback d-block">{{ e }}</div></div>{% endfor %}
+        {% for valor, rotulo in faltando %}
+          {% if valor == "certidao" %}{% include "partials/field.html" with field=docs_form.doc_certidao col="col-12" %}
+          {% elif valor == "vacina" %}{% include "partials/field.html" with field=docs_form.doc_vacina col="col-12" %}
+          {% elif valor == "responsavel" %}{% include "partials/field.html" with field=docs_form.doc_responsavel col="col-12" %}
+          {% elif valor == "residencia" %}{% include "partials/field.html" with field=docs_form.doc_residencia col="col-12" %}{% endif %}
+        {% endfor %}
+        <div class="col-12"><button class="btn btn-primary" type="submit">Enviar documentos</button>
+          <p class="form-text mb-0 mt-2">Guarde este link: você pode voltar aqui quando quiser para enviar o que falta. Também enviamos por e-mail.</p></div>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
     <div class="text-start mb-3">
       <h2 class="h5">O que acontece agora</h2>
       <ol class="mb-0">

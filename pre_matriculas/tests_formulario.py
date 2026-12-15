@@ -53,7 +53,7 @@ class FormularioEssencialTests(TestCase):
 
     def test_pagina_traz_o_passo_a_passo(self):
         r = self.client.get(self.url)
-        for trecho in ("1. A criança", "2. Responsável", "3. Endereço e saúde", "4. Contato de emergência", "5. Revise e envie",
+        for trecho in ("1. A criança", "2. Responsável", "3. Endereço e saúde", "4. Contato de emergência", "6. Revise e envie",
                        'data-mascara="cpf"', 'inputmode="tel"', "matricula.js"):
             self.assertContains(r, trecho)
 

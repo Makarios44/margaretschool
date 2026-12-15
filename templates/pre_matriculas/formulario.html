@@ -13,7 +13,7 @@
   </div>
   {% if taxa > 0 %}<div class="care-box mb-3" role="note"><i class="bi bi-info-circle" aria-hidden="true"></i> Taxa de matrícula: <strong>R$ {{ taxa|floatformat:2 }}</strong>, paga por PIX depois de enviar o pedido. A vaga fica reservada para você durante o pagamento.</div>{% endif %}
 
-  <form method="post" id="matricula-form" novalidate data-chave="{{ link.token|slice:':12' }}">{% csrf_token %}
+  <form method="post" id="matricula-form" enctype="multipart/form-data" novalidate data-chave="{{ link.token|slice:':12' }}">{% csrf_token %}
     <div class="wiz-topo" id="wiz-topo" hidden>
       <div class="d-flex justify-content-between align-items-baseline">
         <strong id="wiz-passo" aria-live="polite"></strong>
@@ -86,8 +86,23 @@
       </div>
     </fieldset>
 
+    {% if docs %}
+    <fieldset class="panel wiz-step" data-titulo="Documentos">
+      <legend>5. Documentos</legend>
+      <p class="form-text mt-0">Tire uma foto bem nítida (com o documento inteiro aparecendo) ou envie o PDF. São 4 documentos, até 3 arquivos em cada, de até 8 MB.
+        <strong>Se não tiver algum agora, tudo bem:</strong> você pode enviar depois pelo mesmo link, e a matrícula só é concluída com todos.</p>
+      <div class="row g-3">
+        {% include "partials/field.html" with field=docs.doc_certidao col="col-12" %}
+        {% include "partials/field.html" with field=docs.doc_vacina col="col-12" %}
+        {% include "partials/field.html" with field=docs.doc_responsavel col="col-12" %}
+        {% include "partials/field.html" with field=docs.doc_residencia col="col-12" %}
+        {% for e in docs.non_field_errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+      </div>
+    </fieldset>
+    {% endif %}
+
     <fieldset class="panel wiz-step" data-titulo="Revisar e enviar" data-revisao>
-      <legend>5. Revise e envie</legend>
+      <legend>{% if docs %}6{% else %}5{% endif %}. Revise e envie</legend>
       <div id="wiz-resumo" class="wiz-resumo"></div>
       <div class="row g-3 mt-1">
         {% include "partials/field.html" with field=form.confirmar_dados col="col-12" %}

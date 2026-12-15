@@ -8,6 +8,7 @@ from core.forms import BootstrapFormMixin
 from matriculas.models import Turma
 
 from .models import SolicitacaoPreMatricula
+from .arquivos import CampoArquivos
 from administracao.configuracao import mensalidades_por_turma
 from .vagas import tem_vaga
 from .validadores import cpf_valido, formatar_cpf, formatar_telefone, nome_completo
@@ -165,6 +166,20 @@ class SolicitacaoPreMatriculaForm(BootstrapFormMixin, forms.ModelForm):
             dados["alergias"] = ""
             dados["observacoes_cuidado"] = ""
         return dados
+
+
+class DocumentosForm(BootstrapFormMixin, forms.Form):
+    """Documentos da criança e da família. Podem ser enviados junto com o pedido ou depois, pelo link."""
+    doc_certidao = CampoArquivos(label="Certidão de nascimento da criança")
+    doc_vacina = CampoArquivos(label="Cartão de vacina")
+    doc_responsavel = CampoArquivos(label="RG e CPF do responsável", help_text="Pode enviar frente e verso, ou os dois documentos.")
+    doc_residencia = CampoArquivos(label="Comprovante de residência", help_text="Conta de água, luz ou telefone recente.")
+
+    CAMPOS = {"doc_certidao": "certidao", "doc_vacina": "vacina", "doc_responsavel": "responsavel", "doc_residencia": "residencia"}
+
+    def arquivos(self):
+        """[(tipo, arquivo)] de tudo o que foi anexado."""
+        return [(tipo, a) for campo, tipo in self.CAMPOS.items() for a in self.cleaned_data.get(campo, [])]
 
 
 class AprovarPreMatriculaForm(BootstrapFormMixin, forms.Form):

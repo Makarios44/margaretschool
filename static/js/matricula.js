@@ -151,11 +151,27 @@
     });
   }
 
+  /* ---------- arquivos: confere tamanho antes de enviar ---------- */
+  form.querySelectorAll('input[type="file"]').forEach(function (campo) {
+    campo.addEventListener("change", function () {
+      var aviso = campo.parentNode.querySelector(".aviso-arquivo");
+      if (aviso) aviso.remove();
+      var grande = Array.prototype.some.call(campo.files, function (f) { return f.size > 8 * 1024 * 1024; });
+      if (campo.files.length > 3 || grande) {
+        var d = document.createElement("div");
+        d.className = "invalid-feedback d-block aviso-arquivo";
+        d.textContent = campo.files.length > 3 ? "Escolha no máximo 3 arquivos." : "Algum arquivo passa de 8 MB. Tire a foto em resolução menor ou envie em PDF.";
+        campo.parentNode.appendChild(d);
+        campo.value = "";
+      }
+    });
+  });
+
   /* ---------- rascunho (some ao fechar a aba) ---------- */
   function salvar() {
     try {
       var dados = {};
-      new FormData(form).forEach(function (v, k) { if (k !== "csrfmiddlewaretoken") dados[k] = v; });
+      new FormData(form).forEach(function (v, k) { if (k !== "csrfmiddlewaretoken" && typeof v === "string") dados[k] = v; });
       sessionStorage.setItem(chaveRascunho, JSON.stringify(dados));
     } catch (e) {}
   }
@@ -167,7 +183,7 @@
       Object.keys(dados).forEach(function (k) {
         var els = form.querySelectorAll('[name="' + k + '"]');
         els.forEach(function (el) {
-          if (el.disabled) return;
+          if (el.disabled || el.type === "file") return;
           if (el.type === "radio") el.checked = (el.value === dados[k]);
           else if (el.type === "checkbox") el.checked = true;
           else if (!el.value) el.value = dados[k];
@@ -186,6 +202,10 @@
 
   /* ---------- resumo da revisão ---------- */
   function valorLegivel(el) {
+    if (el.type === "file") {
+      var nomes = Array.prototype.map.call(el.files || [], function (f) { return f.name; });
+      return nomes.length ? nomes.join(", ") : "Não anexado (pode enviar depois pelo mesmo link)";
+    }
     if (el.tagName === "SELECT") return el.selectedIndex > 0 || el.value ? el.options[el.selectedIndex].text : "";
     if (el.type === "checkbox") return el.checked ? "Sim" : "Não";
     if (el.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) return el.value.split("-").reverse().join("/");

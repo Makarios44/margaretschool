@@ -35,6 +35,23 @@
     </div>
 
     <div class="col-lg-6">
+        {% if not solicitacao.link.e_rematricula %}
+        <div class="panel mb-3" id="documentos">
+          <h2 class="panel-title">Documentos {% if solicitacao.status == "aprovada" %}{% elif solicitacao.documentos_faltando %}<span class="badge-alert">{{ solicitacao.documentos_faltando|length }} pendente{{ solicitacao.documentos_faltando|length|pluralize }}</span>{% else %}<span class="badge-ok">Completos</span>{% endif %}</h2>
+          {% for d in solicitacao.documentos.all %}
+          <div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom">
+            <span>{{ d.get_tipo_display }} <small class="text-secondary">— {{ d.nome_original }} ({{ d.tamanho|filesizeformat }})</small></span>
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'pre_matricula_documento' d.pk %}" target="_blank" rel="noopener">Abrir</a>
+          </div>
+          {% empty %}<p class="mb-1 text-secondary">Nenhum documento enviado ainda.</p>{% endfor %}
+          {% if solicitacao.documentos_faltando and solicitacao.status != "aprovada" %}
+          <p class="mt-2 mb-1"><strong>Faltam:</strong> {% for valor, rotulo in solicitacao.documentos_faltando %}{{ rotulo }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+          <label class="form-label small mb-1" for="link-docs">Link para a família enviar o que falta (mande por WhatsApp):</label>
+          <div class="input-group"><input class="form-control" id="link-docs" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'pre_matricula_pedido' solicitacao.link.token %}#documentos">
+            <button class="btn btn-primary copiar-link" type="button" data-link="{{ request.scheme }}://{{ request.get_host }}{% url 'pre_matricula_pedido' solicitacao.link.token %}#documentos">Copiar</button></div>
+          {% endif %}
+        </div>
+        {% endif %}
       {% if somente_leitura %}
         <div class="panel">
           <h2 class="panel-title">Pré-matrícula aprovada</h2>
@@ -111,4 +128,4 @@
   </div>
 </section>
 {% endblock %}
-{% block scripts %}{% load static %}<script src="{% static 'js/mensalidade-sugerida.js' %}" defer></script>{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/mensalidade-sugerida.js' %}" defer></script><script src="{% static 'js/copiar-link.js' %}" defer></script>{% endblock %}

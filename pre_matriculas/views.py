@@ -3,7 +3,9 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from pathlib import PurePath
+
+from django.http import FileResponse, JsonResponse
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -20,9 +22,10 @@ from administracao import configuracao
 from matriculas.models import Turma
 
 from . import asaas, pix, vagas
+from .arquivos import salvar_documentos
 from .avisos import confirmar_para_familia, notificar_solicitacao
-from .forms import AprovarPreMatriculaForm, SolicitacaoPreMatriculaForm
-from .models import LinkPreMatricula, SolicitacaoPreMatricula
+from .forms import AprovarPreMatriculaForm, DocumentosForm, SolicitacaoPreMatriculaForm
+from .models import DocumentoPreMatricula, LinkPreMatricula, SolicitacaoPreMatricula
 
 Status = SolicitacaoPreMatricula.Status
 
@@ -176,7 +179,49 @@ def pedido_publico(request, token):
             else:
                 reserva_perdida = True
     return render(request, "pre_matriculas/enviado.html", {
-        "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao), "reserva_perdida": reserva_perdida})
+        "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao), "reserva_perdida": reserva_perdida,
+        **_contexto_documentos(solicitacao)})
+
+
+def _contexto_documentos(solicitacao, docs_form=None):
+    return {
+        "faltando": solicitacao.documentos_faltando,
+        "documentos": solicitacao.documentos.all(),
+        "docs_form": docs_form or DocumentosForm(),
+        "aceita_documentos": not solicitacao.link.e_rematricula and solicitacao.status in (Status.RECEBIDA, Status.EM_ANALISE),
+    }
+
+
+@require_http_methods(["POST"])
+def enviar_documentos(request, token):
+    """A família envia (ou completa) os documentos depois de ter feito o pedido."""
+    link = get_object_or_404(LinkPreMatricula, token=token)
+    solicitacao = get_object_or_404(SolicitacaoPreMatricula.objects.select_related("link__ano_letivo", "turma_desejada"), link=link)
+    contexto = _contexto_documentos(solicitacao, DocumentosForm(request.POST, request.FILES))
+    if not contexto["aceita_documentos"]:
+        return redirect("pre_matricula_pedido", token=token)
+    form = contexto["docs_form"]
+    if not form.is_valid() or not form.arquivos():
+        if form.is_valid():
+            form.add_error(None, "Escolha pelo menos um arquivo para enviar.")
+        return render(request, "pre_matriculas/enviado.html", {
+            "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao), **contexto}, status=400)
+    salvos = salvar_documentos(solicitacao, form)
+    messages.success(request, f"{salvos} arquivo{'s' if salvos != 1 else ''} recebido{'s' if salvos != 1 else ''}. Obrigado!")
+    from .avisos import avisar_documentos_recebidos
+    avisar_documentos_recebidos(solicitacao, request)
+    return redirect("pre_matricula_pedido", token=token)
+
+
+@staff_required
+def documento_arquivo(request, pk):
+    """Entrega o documento só para a equipe logada. Nunca é público nem fica no cache do navegador."""
+    doc = get_object_or_404(DocumentoPreMatricula, pk=pk)
+    resposta = FileResponse(doc.arquivo.open("rb"), content_type=doc.content_type)
+    resposta["Content-Disposition"] = f'inline; filename="{doc.solicitacao.protocolo}-{doc.tipo}{PurePath(doc.arquivo.name).suffix}"'
+    resposta["Cache-Control"] = "private, no-store"
+    resposta["X-Content-Type-Options"] = "nosniff"
+    return resposta
 
 
 # ---------- formulário público (família) ----------
@@ -191,6 +236,8 @@ def _preparar_cobranca(solicitacao, link):
 @require_http_methods(["GET", "POST"])
 def formulario_publico(request, token):
     link = get_object_or_404(LinkPreMatricula.objects.select_related("ano_letivo"), token=token)
+    if link.usado_em and SolicitacaoPreMatricula.objects.filter(link=link).exists():
+        return redirect("pre_matricula_pedido", token=token)  # quem já enviou vê o pedido e pode mandar documentos
     if not link.valido:
         return render(request, "pre_matriculas/link_indisponivel.html", status=410)
     aluno = link.aluno if link.e_rematricula else None
@@ -198,7 +245,8 @@ def formulario_publico(request, token):
     opcoes = {"ano_letivo": link.ano_letivo, "aluno": aluno, "ignora_vagas": link.ignora_vagas, "exigir_turma": site}
     if request.method == "POST":
         form = SolicitacaoPreMatriculaForm(request.POST, **opcoes)
-        if form.is_valid():
+        docs = DocumentosForm(request.POST, request.FILES) if aluno is None else None
+        if form.is_valid() and (docs is None or docs.is_valid()):
             lotada = False
             try:
                 with transaction.atomic():
@@ -216,6 +264,8 @@ def formulario_publico(request, token):
                         solicitacao.save()
                         link.usado_em = timezone.now()
                         link.save(update_fields=["usado_em"])
+                        if docs is not None:
+                            salvar_documentos(solicitacao, docs)
             except IntegrityError:  # duas pessoas enviaram ao mesmo tempo com o mesmo link
                 return render(request, "pre_matriculas/link_indisponivel.html", status=410)
             if lotada:
@@ -225,13 +275,16 @@ def formulario_publico(request, token):
                 notificar_solicitacao(request, solicitacao)
                 confirmar_para_familia(solicitacao, request)
                 return render(request, "pre_matriculas/enviado.html", {
-                    "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao)})
+                    "solicitacao": solicitacao, "pagamento": _contexto_pagamento(solicitacao),
+                    **_contexto_documentos(solicitacao)})
     else:
         inicial = {}
         if request.GET.get("turma", "").isdigit():
             inicial["turma_desejada"] = int(request.GET["turma"])
         form = SolicitacaoPreMatriculaForm(**opcoes, initial=inicial)
-    return render(request, "pre_matriculas/formulario.html", {"form": form, "link": link, "taxa": link.taxa_efetiva})
+        docs = DocumentosForm() if aluno is None else None
+    return render(request, "pre_matriculas/formulario.html", {
+        "form": form, "docs": docs, "link": link, "taxa": link.taxa_efetiva})
 
 
 # ---------- análise (equipe) ----------

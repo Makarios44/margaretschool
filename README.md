@@ -357,3 +357,12 @@ Na página de qualquer matrícula (nova ou de aluno já cadastrado) há o painel
 Em *Administração → Dados da escola → Tabela de mensalidades* ficam os 4 valores (sem refeições): Educação Infantil e Ensino Fundamental, cada um em tempo integral (turma de turno *Integral*) e em meio período (turno *Manhã* ou *Tarde*). Valores atuais: Infantil integral R$ 898,00 · Fundamental integral R$ 995,00 · Infantil meio período R$ 459,00 · Fundamental meio período R$ 469,00. Ao escolher a turma numa nova matrícula, ou ao aprovar uma pré-matrícula, a mensalidade vem preenchida com o valor da tabela e continua editável (bolsas, acordos). Matrículas já feitas não mudam.
 
 **Mensalidade por turma:** cada turma tem o campo *Mensalidade da turma (R$)* (em *Administração → Turmas*). Ele tem prioridade sobre a tabela de valores; em branco, vale a tabela (etapa + turno). Ao atualizar o sistema, turmas sem valor que tenham o preço escrito ao lado do nome (ex.: "… (sem refeições) 995") recebem esse valor automaticamente; as demais ficam em branco.
+
+## Documentos da matrícula (enviados pelo link)
+
+Na matrícula nova a família anexa, na etapa **Documentos**, fotos ou PDF de: certidão de nascimento da criança, cartão de vacina, RG e CPF do responsável e comprovante de residência (até 3 arquivos de 8 MB por documento). **Não bloqueia o envio**: sem algum documento o pedido entra como *documentos pendentes* e a família completa depois pelo mesmo link (a página do pedido, também enviada por e-mail). Rematrícula não pede documentos.
+
+- A secretaria vê os arquivos na análise do pedido (e na lista aparece "Docs pendentes"); no painel há o link para mandar à família por WhatsApp. Os arquivos só abrem para a equipe logada.
+- Segurança: o tipo é conferido pelo **conteúdo** (PDF, JPG, PNG, WEBP ou HEIC; qualquer outra coisa é recusada), o nome no disco é aleatório, a pasta fica fora de `media/` e a resposta sai com `no-store` e `nosniff`.
+- **Importante na Railway:** os arquivos ficam em `DJANGO_MIDIA_PRIVADA` (padrão `midia_privada/`). O disco da Railway é apagado a cada deploy, então crie um **Volume** (ex.: montado em `/data`) e defina `DJANGO_MIDIA_PRIVADA=/data/midia_privada` e `DJANGO_MEDIA_ROOT=/data/media` (esta última guarda as fotos dos alunos e os comprovantes de despesa). Sem o Volume, os documentos somem no próximo deploy.
+- Dados pessoais de crianças: faça cópia periódica do volume e apague os documentos de pedidos rejeitados quando não forem mais necessários.

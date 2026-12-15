@@ -128,7 +128,7 @@ class FormularioPublicoTests(Base):
         s = SolicitacaoPreMatricula.objects.get()
         self.assertEqual((s.status, s.nome_crianca, s.contato_emergencia_nome), (Status.RECEBIDA, "Helena Costa", "Rita Souza"))
         r2 = self.client.post(reverse("pre_matricula_publica", args=[link.token]), self.dados(nome_crianca="Outra"))
-        self.assertEqual(r2.status_code, 410)
+        self.assertRedirects(r2, reverse("pre_matricula_pedido", args=[link.token]))  # vê o pedido, não envia outro
         self.assertEqual(SolicitacaoPreMatricula.objects.count(), 1)
 
     def test_validacoes_nao_gastam_o_link(self):
