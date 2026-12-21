@@ -121,9 +121,9 @@ class SolicitacaoPreMatricula(models.Model):
     reserva_expira_em = models.DateTimeField(null=True, blank=True)
     # A escola analisa o pedido e, se aceitar, cobra a taxa e a vaga fica reservada a partir daqui.
     aceita_em = models.DateTimeField(null=True, blank=True)
-    # Cobrança no Asaas (vazios quando o pagamento é pelo PIX estático da escola)
-    asaas_cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
-    asaas_url = models.URLField(blank=True)
+    # Cobrança PIX no Mercado Pago (vazios quando o pagamento é pelo PIX estático da escola)
+    cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
+    cobranca_url = models.URLField(max_length=500, blank=True)
     pix_copia_cola = models.TextField(blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.RECEBIDA)
     enviada_em = models.DateTimeField(auto_now_add=True)

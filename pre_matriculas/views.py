@@ -21,7 +21,7 @@ from matriculas.models import AnoLetivo, Matricula
 from administracao import configuracao
 from matriculas.models import Turma
 
-from . import asaas, pix, vagas
+from . import mercadopago, pix, vagas
 from .arquivos import salvar_documentos
 from .avisos import avisar_aceite, cobrar_documentos, confirmar_para_familia, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, DocumentosForm, SolicitacaoPreMatriculaForm
@@ -148,7 +148,7 @@ def _contexto_pagamento(solicitacao):
         return None
     regras = configuracao.matricula_online()
     contexto = {"valor": solicitacao.taxa_valor, "expira_em": solicitacao.reserva_expira_em}
-    if solicitacao.pix_copia_cola:  # cobrança criada no Asaas: baixa automática
+    if solicitacao.pix_copia_cola:  # cobrança criada no Mercado Pago: baixa automática
         contexto.update(copia_e_cola=solicitacao.pix_copia_cola, qr=pix.qr_svg(solicitacao.pix_copia_cola),
                         automatico=True)
     elif regras["pix_chave"]:
@@ -403,7 +403,7 @@ def _aceitar(request, solicitacao):
             campos += ["pagamento_status", "reserva_expira_em"]
         solicitacao.save(update_fields=campos)
     if solicitacao.aguardando_pagamento:
-        asaas.criar_cobranca_pix(solicitacao)
+        mercadopago.criar_cobranca_pix(solicitacao)
     return True
 
 
@@ -419,6 +419,10 @@ def _reabrir_reserva(request, solicitacao):
                     return False
             solicitacao.reserva_expira_em = timezone.now() + timedelta(hours=configuracao.matricula_online()["reserva_horas"])
             solicitacao.save(update_fields=["reserva_expira_em"])
+        if solicitacao.cobranca_id:  # o PIX anterior venceu com a reserva
+            mercadopago.limpar_cobranca(solicitacao)
+    if solicitacao.aguardando_pagamento and not solicitacao.cobranca_id:
+        mercadopago.criar_cobranca_pix(solicitacao)
     return True
 
 

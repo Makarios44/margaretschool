@@ -332,7 +332,7 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 - **Vaga extra**: em *Pré-matrículas → Novo link*, marque "Vaga extra" para gerar um link que ignora o limite; a família preenche e paga normalmente. Dá para definir uma taxa só para aquele link (0 = isenta). Rematrícula por link não cobra taxa, salvo se o link tiver valor.
 - **Fluxo (aceite antes do pagamento)**: a família envia a pré-matrícula **sem pagar**; o pedido fica *em análise* (a família recebe e-mail de recebimento dizendo que a taxa só será cobrada se o pedido for aceito). Na análise, a secretaria clica em **Aceitar e enviar link de pagamento**: o sistema reserva a vaga (só se a turma tiver vaga, salvo link de vaga extra), cria a cobrança e envia o e-mail de aceite com o link de pagamento e a lista dos documentos que faltam. Há também **Reenviar e-mail de aceite** e **Cobrar documentos por e-mail**. Pedidos antigos que já tinham cobrança foram marcados como aceitos pela migração.
 - **Pagamento**: depois do aceite, a família vê valor, prazo e PIX na página `/pre-matricula/<token>/pedido/` (também enviada por e-mail). Por enquanto a confirmação é manual: a secretaria confere o PIX (identificador = protocolo) e clica em **Confirmar pagamento recebido** na análise do pedido; também pode **dispensar a taxa**. Aprovar sem taxa paga exige marcar a confirmação.
-- A integração automática (Asaas/outro, com baixa por webhook) pode ser ligada depois sem mudar esse fluxo: basta marcar `pagamento_status = pago` quando o webhook chegar.
+- A integração automática (Mercado Pago, com baixa por webhook) está descrita na seção "Cobrança automática pelo Mercado Pago".
 
 
 ## E-mails da escola e login
@@ -341,13 +341,13 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 - No Resend, o domínio `margaretschool.com.br` precisa estar verificado para o envio funcionar.
 - O nome de usuário no login **não diferencia maiúsculas de minúsculas** (`Makarios` = `makarios`); a senha continua diferenciando. Não é possível cadastrar dois usuários que só diferem na caixa.
 
-## Cobrança automática pelo Asaas (PIX)
+## Cobrança automática pelo Mercado Pago (PIX)
 
-Com `ASAAS_API_KEY` definida, cada pedido **aceito** com taxa gera uma cobrança PIX no Asaas; a família vê o QR Code/copia e cola da cobrança e o pagamento é **baixado sozinho** pelo webhook (a direção e a família recebem e-mail). Sem a chave, vale o PIX estático com confirmação manual. Se o Asaas falhar na hora do pedido, o sistema cai no PIX estático e o pedido não se perde.
+Com `MERCADOPAGO_ACCESS_TOKEN` definido, cada pedido **aceito** com taxa gera um pagamento PIX no Mercado Pago (`POST /v1/payments`, vence junto com a reserva da vaga). A família vê o QR Code e o copia e cola, e o pagamento é **baixado sozinho** pelo webhook (direção e família recebem e-mail). Sem o token, vale o PIX estático da escola com confirmação manual. Se o Mercado Pago falhar na hora do aceite, o sistema cai no PIX estático e o pedido não se perde; ao **reenviar o e-mail de aceite**, o sistema tenta criar a cobrança de novo (e cria outra se a anterior venceu).
 
-Variáveis (Railway): `ASAAS_API_KEY` (chave de teste contém `hmlg` e usa o sandbox; chave de produção usa `api.asaas.com`; `ASAAS_SANDBOX=1/0` força) e `ASAAS_WEBHOOK_TOKEN` (32–255 caracteres, sem espaços, diferente da chave de API).
+Variáveis (Railway): `MERCADOPAGO_ACCESS_TOKEN` (Access Token de produção da aplicação; para testar, use o de teste) e `MERCADOPAGO_WEBHOOK_SECRET` (assinatura secreta do webhook).
 
-No painel do Asaas (Integrações → Webhooks): URL `https://margaretschool.com.br/webhooks/asaas/`, token = `ASAAS_WEBHOOK_TOKEN`, eventos `PAYMENT_RECEIVED` e `PAYMENT_CONFIRMED`, fila sequencial. Cadastre também uma chave PIX na conta Asaas (necessária para o QR Code).
+No painel do Mercado Pago (mercadopago.com.br/developers → Suas integrações → sua aplicação → Webhooks): URL de produção `https://margaretschool.com.br/webhooks/mercadopago/`, evento **Pagamentos**, e copie a **assinatura secreta** para `MERCADOPAGO_WEBHOOK_SECRET`. O webhook só dá a baixa depois de consultar o pagamento na API do Mercado Pago (status `approved`, valor igual ou maior que a taxa), então notificações falsas não marcam nada como pago.
 
 ## E-mail de matrícula confirmada (envio manual)
 
