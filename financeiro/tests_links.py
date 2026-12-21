@@ -173,7 +173,9 @@ class LinkPagamentoTests(TestCase):
         pm = c["config"]["payment_method"]
         self.assertEqual(pm["max_installments"], 10)
         self.assertEqual(pm["installments"]["interest_free"], {"type": "range", "values": [1, 6]})
-        self.assertIn("bank_transfer", pm["not_allowed_types"])
+        # só tipos que o Mercado Pago aceita no campo (ele recusou "wallet"); fica liberado apenas o cartão de crédito
+        self.assertEqual(set(pm["not_allowed_types"]), {"bank_transfer", "ticket", "atm", "debit_card", "account_money",
+                                                         "digital_currency", "prepaid_card"})
         retorno = reverse("link_pagamento_publico", args=[link.token])
         self.assertTrue(c["config"]["online"]["success_url"].endswith(retorno))
         self.assertEqual(c["config"]["online"]["auto_return"], "approved")

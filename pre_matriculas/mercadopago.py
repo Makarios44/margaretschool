@@ -102,7 +102,7 @@ def criar_order_cartao(*, valor, referencia, descricao, email, retorno, max_parc
     pagamento = {
         "max_installments": max_parcelas,
         # só cartão de crédito: PIX já tem o QR Code na própria página do link
-        "not_allowed_types": ["bank_transfer", "ticket", "debit_card", "account_money", "wallet"],
+        "not_allowed_types": ["bank_transfer", "ticket", "atm", "debit_card", "account_money", "digital_currency", "prepaid_card"],
         "installments": {"interest_free": (
             {"type": "range", "values": [1, sem_juros_ate]} if sem_juros_ate > 1 else {"type": "none"})},
     }
