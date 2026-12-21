@@ -248,8 +248,7 @@ def _baixa_link_pagamento(order, id_order):
         pago = float(order.get("total_paid_amount") or 0)
     except ValueError:
         pago = 0.0
-    esperado = link.valor_cartao if cartao else link.valor
-    if pago + 0.005 < float(esperado):
+    if pago + 0.005 < float(link.valor):  # com juros de parcelamento pagos pela família, o total pago é maior
         log.error("Order %s processada com valor menor que o link %s", id_order, link.pk)
         return HttpResponse("valor divergente")
     link.status = L.Status.PAGO

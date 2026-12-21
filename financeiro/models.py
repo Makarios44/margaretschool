@@ -292,19 +292,14 @@ class LinkPagamento(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
     # Cartão de crédito (Checkout Pro do Mercado Pago, parcelado)
     aceita_cartao = models.BooleanField("Aceitar cartão de crédito", default=True)
-    taxa_cartao_paga_por = models.CharField("Quem paga a taxa do cartão", max_length=7, choices=PagaPor.choices,
-                                            default=PagaPor.ESCOLA)
-    taxa_cartao_percentual = models.DecimalField("Taxa do cartão (%)", max_digits=5, decimal_places=2, default=0,
-                                                 validators=[MinValueValidator(0), MaxValueValidator(30)])
     max_parcelas = models.PositiveSmallIntegerField("Parcelas no cartão (até)", default=1,
                                                     validators=[MinValueValidator(1), MaxValueValidator(12)])
-    juros_parcelas_por = models.CharField("Quem paga os juros do parcelamento", max_length=7, choices=PagaPor.choices,
+    juros_parcelas_por = models.CharField("Quem paga o custo do parcelamento", max_length=7, choices=PagaPor.choices,
                                           default=PagaPor.FAMILIA)
     parcelas_sem_juros = models.PositiveSmallIntegerField("Sem juros até (parcelas)", default=1,
                                                           validators=[MinValueValidator(1), MaxValueValidator(12)])
     cartao_order_id = models.CharField(max_length=40, blank=True, db_index=True)
     cartao_url = models.URLField(max_length=500, blank=True)
-    cartao_valor = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True)
     cartao_expira_em = models.DateTimeField(null=True, blank=True)
     pago_order_id = models.CharField(max_length=40, blank=True)
     pago_forma = models.CharField(max_length=20, blank=True)
@@ -330,18 +325,6 @@ class LinkPagamento(models.Model):
     def referencia(self):
         """Vai como external_reference na order do Mercado Pago (o webhook usa o prefixo LP- para reconhecer)."""
         return f"LP-{self.pk}"
-
-    @property
-    def valor_cartao(self):
-        """Valor cobrado no cartão: o valor do link, mais a taxa do cartão quando ela é repassada à família."""
-        pct = Decimal(self.taxa_cartao_percentual or 0)
-        if self.taxa_cartao_paga_por == self.PagaPor.FAMILIA and pct > 0:
-            return (self.valor / (1 - pct / 100)).quantize(CENTAVO, rounding=ROUND_UP)
-        return self.valor
-
-    @property
-    def acrescimo_cartao(self):
-        return self.valor_cartao - self.valor
 
     @property
     def sem_juros_ate(self):

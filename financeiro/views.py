@@ -495,7 +495,7 @@ def _gerar_cartao(link, request):
     if link.cartao_vigente:
         return True
     expira = timezone.now() + timedelta(days=29)
-    valor = f"{link.valor_cartao:.2f}"
+    valor = f"{link.valor:.2f}"
     chave = f"linkc-{link.pk}-{int(expira.timestamp())}-{valor}-{link.max_parcelas}-{link.sem_juros_ate}"
     retorno = request.build_absolute_uri(reverse("link_pagamento_publico", args=[link.token]))
     try:
@@ -506,8 +506,8 @@ def _gerar_cartao(link, request):
     except Exception:
         mercadopago.log.exception("Falha ao criar o checkout de cartão do link de pagamento %s", link.pk)
         return False
-    link.cartao_order_id, link.cartao_url, link.cartao_valor, link.cartao_expira_em = id_order, url, link.valor_cartao, expira
-    link.save(update_fields=["cartao_order_id", "cartao_url", "cartao_valor", "cartao_expira_em"])
+    link.cartao_order_id, link.cartao_url, link.cartao_expira_em = id_order, url, expira
+    link.save(update_fields=["cartao_order_id", "cartao_url", "cartao_expira_em"])
     return True
 
 

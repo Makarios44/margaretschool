@@ -372,6 +372,5 @@ Na matrícula nova a família anexa, na etapa **Documentos**, fotos ou PDF de: c
 
 Em **Financeiro → Links de pagamento** a secretaria cria uma cobrança avulsa e envia o link (`/pagar/<código>/`). A página mostra o PIX (QR e copia e cola) e, se o cartão estiver ligado, um botão que leva ao Checkout Pro do Mercado Pago (o cartão é digitado na página do Mercado Pago, nunca no site).
 
-- **Quem paga a taxa do cartão:** a escola (o valor do link não muda) ou a família (a taxa em % vem de Administração → Escola e é somada ao valor, sempre arredondando para cima para a escola receber o valor cheio).
-- **Parcelamento:** até quantas parcelas; e quem paga os juros: a família (juros do Mercado Pago na tela de pagamento) ou a escola, sem juros até N parcelas (`installments.interest_free`).
+- **Parcelamento:** até quantas parcelas; e quem paga o custo: a família (o Mercado Pago soma o acréscimo do parcelamento na tela de pagamento, sem a escola informar percentual) ou a escola, sem acréscimo até N parcelas (`installments.interest_free`). A taxa do cartão à vista é descontada pelo Mercado Pago da escola.
 - O webhook "Order (Mercado Pago)" dá a baixa dos dois meios. Se alguém pagar por PIX e por cartão, a direção recebe um aviso de pagamento em duplicidade.

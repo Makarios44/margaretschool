@@ -132,28 +132,22 @@ class DespesaForm(BootstrapFormMixin, forms.ModelForm):
 class LinkPagamentoForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = LinkPagamento
-        fields = ["descricao", "valor", "pagador_nome", "pagador_email", "aceita_cartao", "taxa_cartao_paga_por",
-                  "taxa_cartao_percentual", "max_parcelas", "juros_parcelas_por", "parcelas_sem_juros"]
+        fields = ["descricao", "valor", "pagador_nome", "pagador_email", "aceita_cartao", "max_parcelas",
+                  "juros_parcelas_por", "parcelas_sem_juros"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        from administracao import configuracao
-        cfg = configuracao._config()
-        if cfg and cfg.cartao_taxa_percentual is not None and not self.is_bound:
-            self.fields["taxa_cartao_percentual"].initial = cfg.cartao_taxa_percentual
-        self.fields["taxa_cartao_percentual"].help_text = "Vem de Administração → Escola. Só é somada ao valor se a família pagar a taxa."
-        self.fields["parcelas_sem_juros"].help_text = "Só vale se a escola pagar os juros. 1 = nenhuma parcela sem juros."
+        self.fields["juros_parcelas_por"].choices = [
+            ("familia", "A família (o Mercado Pago soma o acréscimo do parcelamento na tela de pagamento)"),
+            ("escola", "A escola (parcelas sem juros para a família)")]
+        self.fields["parcelas_sem_juros"].label = "Sem acréscimo até (parcelas)"
+        self.fields["parcelas_sem_juros"].help_text = "Só vale se a escola pagar o parcelamento: a família parcela sem juros até esse número."
 
     def clean(self):
         d = super().clean()
         if not d.get("aceita_cartao"):
             d["max_parcelas"], d["parcelas_sem_juros"] = 1, 1
-            d["taxa_cartao_paga_por"] = LinkPagamento.PagaPor.ESCOLA
             d["juros_parcelas_por"] = LinkPagamento.PagaPor.FAMILIA
-            return d
-        if d.get("max_parcelas") and d.get("parcelas_sem_juros") and d["parcelas_sem_juros"] > d["max_parcelas"]:
+        elif d.get("max_parcelas") and d.get("parcelas_sem_juros") and d["parcelas_sem_juros"] > d["max_parcelas"]:
             self.add_error("parcelas_sem_juros", "Não pode passar do número máximo de parcelas.")
-        if d.get("taxa_cartao_paga_por") == LinkPagamento.PagaPor.FAMILIA and not d.get("taxa_cartao_percentual"):
-            self.add_error("taxa_cartao_percentual",
-                           "Informe a taxa do cartão para somá-la ao valor (ou deixe a escola pagar a taxa).")
         return d

@@ -86,12 +86,6 @@ class ConfiguracaoEscola(models.Model):
     pix_cidade = models.CharField("Cidade do recebedor no PIX", max_length=15, blank=True,
                                   help_text="Até 15 letras, sem acento. Em branco = Pipa.")
 
-    cartao_taxa_percentual = models.DecimalField(
-        "Taxa do cartão de crédito (%)", max_digits=5, decimal_places=2, null=True, blank=True,
-        validators=[MinValueValidator(0), MaxValueValidator(30)],
-        help_text="Percentual que o Mercado Pago desconta de cada venda no cartão (veja no seu painel do Mercado Pago, em Custos). "
-                  "Usado nos links de pagamento quando a taxa é repassada à família.")
-
     atualizado_em = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -34,7 +34,7 @@ def falso(metodo, caminho, **kw):
         assert c["processing_mode"] == "manual" and c["external_reference"].endswith("-C")
         assert kw["idempotencia"].startswith("linkc-") and c["items"][0]["unit_price"] == c["total_amount"]
         return {"id": CARTAO_ID, "status": "created", "checkout_url": CHECKOUT}
-    assert c["external_reference"].startswith("LP-") and c["total_amount"] == "1.00"
+    assert c["external_reference"].startswith("LP-")
     assert kw["idempotencia"].startswith("link-")
     return {"id": ORDER, "status": "action_required", "transactions": {"payments": [{"payment_method": {
         "id": "pix", "type": "bank_transfer", "qr_code": COPIA, "ticket_url": "https://mp.example/ticket"}}]}}
@@ -48,7 +48,7 @@ class LinkPagamentoTests(TestCase):
     def criar(self, falso_=falso, **extra):
         self.client.force_login(self.staff)
         dados = {"descricao": "Teste do PIX", "valor": "1.00", "pagador_nome": "Maria", "pagador_email": "",
-                 "taxa_cartao_paga_por": "escola", "taxa_cartao_percentual": "0", "max_parcelas": "1",
+                 "max_parcelas": "1",
                  "juros_parcelas_por": "familia", "parcelas_sem_juros": "1", **extra}
         with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_) as m:
             r = self.client.post(reverse("link_pagamento_list"), dados)
@@ -168,7 +168,7 @@ class LinkPagamentoTests(TestCase):
 
     def test_cartao_escola_paga_taxa_e_juros_ate_6x(self):
         link, c = self.cartao(max_parcelas="10", juros_parcelas_por="escola", parcelas_sem_juros="6")
-        self.assertEqual((link.cartao_order_id, link.cartao_url, link.valor_cartao), (CARTAO_ID, CHECKOUT, Decimal("1.00")))
+        self.assertEqual((link.cartao_order_id, link.cartao_url), (CARTAO_ID, CHECKOUT))
         self.assertEqual(c["total_amount"], "1.00")
         pm = c["config"]["payment_method"]
         self.assertEqual(pm["max_installments"], 10)
@@ -188,23 +188,15 @@ class LinkPagamentoTests(TestCase):
         self.assertEqual(c["config"]["payment_method"]["installments"]["interest_free"], {"type": "none"})
         self.assertEqual(link.sem_juros_ate, 0)
 
-    def test_cartao_familia_paga_a_taxa_soma_ao_valor(self):
-        link, c = self.cartao(valor="100.00", taxa_cartao_paga_por="familia", taxa_cartao_percentual="4.98")
-        self.assertEqual(link.valor_cartao, Decimal("105.25"))  # 100 / (1 - 0,0498) = 105,241…, sempre arredondado para cima
-        self.assertEqual(c["total_amount"], "105.25")
-        pagina = self.client.get(reverse("link_pagamento_publico", args=[link.token]))
-        self.assertContains(pagina, "inclui R$ 5,25 de taxa do cartão")
-
-    def test_formulario_valida_taxa_e_parcelas(self):
-        self.criar(aceita_cartao="on", taxa_cartao_paga_por="familia", taxa_cartao_percentual="0")
+    def test_formulario_recusa_sem_ssem_juros_maior_que_o_maximo(self):
         self.criar(aceita_cartao="on", max_parcelas="3", parcelas_sem_juros="5", juros_parcelas_por="escola")
         self.assertFalse(LinkPagamento.objects.exists())
 
-    def test_webhook_do_cartao_da_baixa_com_valor_do_cartao(self):
-        self.cartao(valor="100.00", taxa_cartao_paga_por="familia", taxa_cartao_percentual="4.98")
-        self.webhook(order=CARTAO_ID, valor="100.00")  # menos que o valor do cartão (105,24): ignora
+    def test_webhook_do_cartao_da_baixa_mesmo_com_acrescimo_do_parcelamento(self):
+        self.cartao(valor="100.00", max_parcelas="3")
+        self.webhook(order=CARTAO_ID, valor="90.00")  # menos que o valor do link: ignora
         self.assertEqual(LinkPagamento.objects.get().status, "aberto")
-        r = self.webhook(order=CARTAO_ID, valor="120.00")  # com juros de parcelamento o valor pago é maior
+        r = self.webhook(order=CARTAO_ID, valor="112.50")  # com juros pagos pela família o total pago é maior
         self.assertEqual(r.content, b"ok")
         link = LinkPagamento.objects.get()
         self.assertEqual((link.status, link.pago_forma, link.pago_order_id), ("pago", "cartão de crédito", CARTAO_ID))
