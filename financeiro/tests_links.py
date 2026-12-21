@@ -1,0 +1,139 @@
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from pre_matriculas import mercadopago
+
+from .models import LinkPagamento
+
+SEGREDO = "segredo-do-webhook"
+CONF = {"MERCADOPAGO_ACCESS_TOKEN": "APP_USR-teste", "MERCADOPAGO_WEBHOOK_SECRET": SEGREDO,
+        "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend", "EMAIL_EM_SEGUNDO_PLANO": False,
+        "EMAIL_DIRECAO": "direcao@example.com"}
+COPIA = "00020126mercadopago-link-6304ABCD"
+ORDER = "ORD01LINKTESTE0000000000000"
+
+
+def falso(metodo, caminho, **kw):
+    assert (metodo, caminho) == ("POST", "/v1/orders"), (metodo, caminho)
+    c = kw["json"]
+    assert c["external_reference"].startswith("LP-") and c["total_amount"] == "1.00"
+    assert kw["idempotencia"].startswith("link-")
+    return {"id": ORDER, "status": "action_required", "transactions": {"payments": [{"payment_method": {
+        "id": "pix", "type": "bank_transfer", "qr_code": COPIA, "ticket_url": "https://mp.example/ticket"}}]}}
+
+
+@override_settings(**CONF)
+class LinkPagamentoTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user("sec", password="x", is_staff=True)
+
+    def criar(self, falso_=falso, **extra):
+        self.client.force_login(self.staff)
+        dados = {"descricao": "Teste do PIX", "valor": "1.00", "pagador_nome": "Maria", "pagador_email": "", **extra}
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_) as m:
+            r = self.client.post(reverse("link_pagamento_list"), dados)
+        self.client.logout()
+        return r, m
+
+    def webhook(self, status="processed", valor="1.00", referencia=None):
+        link = LinkPagamento.objects.get()
+        ts = "1704908010"
+        manifesto = f"id:{ORDER.lower()};request-id:r1;ts:{ts};"
+        v1 = hmac.new(SEGREDO.encode(), manifesto.encode(), hashlib.sha256).hexdigest()
+
+        def api(metodo, caminho, **kw):
+            assert (metodo, caminho) == ("GET", f"/v1/orders/{ORDER}")
+            return {"id": ORDER, "status": status, "total_paid_amount": valor,
+                    "external_reference": referencia or link.referencia}
+        corpo = {"action": "order.processed", "type": "order", "data": {"id": ORDER}}
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=api):
+            return self.client.post(f"/webhooks/mercadopago/?data.id={ORDER}&type=order", json.dumps(corpo),
+                                    content_type="application/json",
+                                    HTTP_X_SIGNATURE=f"ts={ts},v1={v1}", HTTP_X_REQUEST_ID="r1")
+
+    def test_so_a_equipe_cria_links(self):
+        self.assertEqual(self.client.get(reverse("link_pagamento_list")).status_code, 302)
+        user = get_user_model().objects.create_user("pai", password="x")
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse("link_pagamento_list")).status_code, 403)
+
+    def test_cria_link_com_pix_e_pagina_publica_mostra_o_qr(self):
+        r, m = self.criar()
+        self.assertRedirects(r, reverse("link_pagamento_list"), fetch_redirect_response=False)
+        link = LinkPagamento.objects.get()
+        self.assertEqual((link.cobranca_id, link.pix_copia_cola, link.status), (ORDER, COPIA, "aberto"))
+        self.assertTrue(link.pix_vigente)
+        pagina = self.client.get(reverse("link_pagamento_publico", args=[link.token]))  # sem login
+        self.assertContains(pagina, COPIA)
+        self.assertContains(pagina, "Teste do PIX")
+        self.assertContains(pagina, "pix-qr")
+        self.assertEqual(pagina["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(m.call_count, 1)  # abrir a página não cria outra cobrança
+
+    def test_valor_zero_ou_negativo_e_recusado(self):
+        for valor in ("0", "-5"):
+            self.criar(valor=valor)
+        self.assertFalse(LinkPagamento.objects.exists())
+
+    def test_falha_da_api_cria_o_link_sem_pix_e_a_pagina_avisa(self):
+        def erro(*a, **k):
+            raise mercadopago.ErroApi(400, "invalid")
+        self.criar(erro)
+        link = LinkPagamento.objects.get()
+        self.assertFalse(link.pix_copia_cola)
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=erro):
+            pagina = self.client.get(reverse("link_pagamento_publico", args=[link.token]))
+        self.assertContains(pagina, "Não foi possível gerar o PIX")
+
+    def test_pix_vencido_e_renovado_ao_abrir_o_link(self):
+        self.criar()
+        LinkPagamento.objects.update(pix_expira_em="2020-01-01T00:00:00Z")
+        link = LinkPagamento.objects.get()
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=falso) as m:
+            self.client.get(reverse("link_pagamento_publico", args=[link.token]))
+        self.assertEqual(m.call_count, 1)
+        self.assertTrue(LinkPagamento.objects.get().pix_vigente)
+
+    def test_webhook_da_baixa_e_avisa_a_direcao(self):
+        self.criar()
+        r = self.webhook()
+        self.assertEqual((r.status_code, r.content), (200, b"ok"))
+        link = LinkPagamento.objects.get()
+        self.assertEqual((link.status, link.valor_pago), ("pago", Decimal("1.00")))
+        self.assertIsNotNone(link.pago_em)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["direcao@example.com"])
+        self.assertEqual(self.client.get(reverse("link_pagamento_status", args=[link.token])).json(), {"status": "pago"})
+        self.assertContains(self.client.get(reverse("link_pagamento_publico", args=[link.token])), "Pagamento confirmado")
+        self.webhook()  # repetido: não avisa de novo
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_webhook_ignora_order_nao_processada_valor_menor_e_referencia_errada(self):
+        self.criar()
+        self.webhook(status="action_required")
+        self.webhook(valor="0.50")
+        self.webhook(referencia="LP-999")
+        self.assertEqual(LinkPagamento.objects.get().status, "aberto")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_cancelar_link(self):
+        self.criar()
+        link = LinkPagamento.objects.get()
+        self.client.force_login(self.staff)
+        self.client.post(reverse("link_pagamento_cancelar", args=[link.pk]))
+        self.assertEqual(LinkPagamento.objects.get().status, "cancelado")
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=AssertionError):
+            self.assertContains(self.client.get(reverse("link_pagamento_publico", args=[link.token])), "cancelado")
+
+    def test_sem_token_do_mercado_pago_a_lista_avisa(self):
+        self.client.force_login(self.staff)
+        with override_settings(MERCADOPAGO_ACCESS_TOKEN=""):
+            self.assertContains(self.client.get(reverse("link_pagamento_list")), "MERCADOPAGO_ACCESS_TOKEN")

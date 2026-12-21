@@ -7,16 +7,18 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import ExtractMonth
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
 
 from alunos.utils import filtrar_por_nome
 from core.mixins import staff_required
 from matriculas.models import Matricula
 
-from .forms import CobrancaForm, DespesaForm, GerarMensalidadesForm, PagamentoForm
-from .models import LIQUIDO, CategoriaDespesa, Cobranca, Despesa
+from .forms import CobrancaForm, DespesaForm, GerarMensalidadesForm, LinkPagamentoForm, PagamentoForm
+from .models import LIQUIDO, CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
 C = Cobranca  # atalho
 
@@ -460,3 +462,82 @@ def despesa_excluir(request, pk):
     despesa.delete()
     messages.success(request, f"Despesa \"{descricao}\" excluída.")
     return redirect("despesa_list")
+
+
+# ---------- links de pagamento avulso (PIX pelo Mercado Pago) ----------
+
+def _gerar_pix(link):
+    """Cria (ou renova) o PIX do link. Devolve True se o link tem um PIX vigente."""
+    from pre_matriculas import mercadopago
+    if link.status != LinkPagamento.Status.ABERTO or not mercadopago.configurado():
+        return link.pix_vigente
+    if link.pix_vigente:
+        return True
+    expira = timezone.now() + timedelta(days=1)
+    chave = f"link-{link.pk}-{int(expira.timestamp())}-{link.valor}"
+    try:
+        id_order, url, qr = mercadopago.criar_order_pix(
+            valor=f"{link.valor:.2f}", referencia=link.referencia, chave=chave, expiracao=mercadopago._duracao(expira),
+            descricao=link.descricao[:120], email=link.pagador_email or f"pagador+lp{link.pk}@margaretschool.com.br")
+    except Exception:
+        mercadopago.log.exception("Falha ao criar o PIX do link de pagamento %s", link.pk)
+        return False
+    link.cobranca_id, link.cobranca_url, link.pix_copia_cola, link.pix_expira_em = id_order, url, qr, expira
+    link.save(update_fields=["cobranca_id", "cobranca_url", "pix_copia_cola", "pix_expira_em"])
+    return True
+
+
+@staff_required
+def link_pagamento_list(request):
+    from pre_matriculas import mercadopago
+    if request.method == "POST":
+        form = LinkPagamentoForm(request.POST)
+        if form.is_valid():
+            link = form.save(commit=False)
+            link.criado_por = request.user
+            link.save()
+            if _gerar_pix(link):
+                messages.success(request, "Link criado. Copie o endereço e envie para quem vai pagar.")
+            else:
+                messages.warning(request, "O link foi criado, mas o PIX ainda não foi gerado. Confira se o Mercado Pago está configurado.")
+            return redirect("link_pagamento_list")
+    else:
+        form = LinkPagamentoForm()
+    links = [(l, request.build_absolute_uri(reverse("link_pagamento_publico", args=[l.token])))
+             for l in LinkPagamento.objects.all()[:100]]
+    return render(request, "financeiro/links_pagamento.html", {
+        "form": form, "links": links, "mp_configurado": mercadopago.configurado(), "aba": "links"})
+
+
+@staff_required
+@require_POST
+def link_pagamento_cancelar(request, pk):
+    link = get_object_or_404(LinkPagamento, pk=pk)
+    if link.status == LinkPagamento.Status.ABERTO:
+        link.status = LinkPagamento.Status.CANCELADO
+        link.save(update_fields=["status"])
+        messages.success(request, "Link cancelado.")
+    else:
+        messages.info(request, "Só links que aguardam pagamento podem ser cancelados.")
+    return redirect("link_pagamento_list")
+
+
+@require_GET
+def link_pagamento_publico(request, token):
+    """Página aberta a quem recebeu o link: mostra o PIX (QR e copia e cola) ou a confirmação do pagamento."""
+    from django.conf import settings
+
+    from pre_matriculas import pix
+    link = get_object_or_404(LinkPagamento, token=token)
+    tem_pix = _gerar_pix(link)
+    resposta = render(request, "financeiro/link_pagamento_publico.html", {
+        "link": link, "tem_pix": tem_pix, "qr": pix.qr_svg(link.pix_copia_cola) if tem_pix else "",
+        "escola": settings.ESCOLA})
+    resposta["X-Robots-Tag"] = "noindex, nofollow"
+    return resposta
+
+
+@require_GET
+def link_pagamento_status(request, token):
+    link = get_object_or_404(LinkPagamento, token=token)
+    return JsonResponse({"status": link.status})

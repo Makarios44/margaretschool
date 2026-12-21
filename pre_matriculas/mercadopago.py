@@ -54,9 +54,14 @@ def _digitos(texto):
 
 
 def _vencimento(solicitacao):
-    """O PIX vence junto com a reserva da vaga, como duração ISO 8601 (o Mercado Pago aceita de 30 minutos a 30 dias)."""
+    """O PIX vence junto com a reserva da vaga."""
+    return _duracao(solicitacao.reserva_expira_em)
+
+
+def _duracao(alvo=None):
+    """Duração ISO 8601 até `alvo` (o Mercado Pago aceita de 30 minutos a 30 dias; aqui 35 min a 29 dias)."""
     agora = timezone.now()
-    alvo = solicitacao.reserva_expira_em or agora + timedelta(hours=48)
+    alvo = alvo or agora + timedelta(hours=48)
     minutos = int((min(max(alvo, agora + timedelta(minutes=35)), agora + timedelta(days=29)) - agora).total_seconds() // 60)
     dias, resto = divmod(minutos, 1440)
     return f"P{dias}DT{resto // 60}H{resto % 60}M"
@@ -67,37 +72,45 @@ def _dados_pix(order):
     return pagamentos[0].get("payment_method") or {}
 
 
+def criar_order_pix(*, valor, referencia, descricao, email, expiracao, chave):
+    """Cria uma order com pagamento PIX. Devolve (id, ticket_url, qr_code); levanta exceção se falhar."""
+    corpo = {
+        "type": "online", "processing_mode": "automatic", "total_amount": valor,
+        "external_reference": referencia, "description": descricao,
+        "payer": {"email": email},
+        "transactions": {"payments": [{
+            "amount": valor, "payment_method": {"id": "pix", "type": "bank_transfer"},
+            "expiration_time": expiracao,
+        }]},
+    }
+    order = _requisitar("POST", "/v1/orders", idempotencia=chave, json=corpo)
+    dados = _dados_pix(order)
+    if order.get("id") and not dados.get("qr_code"):  # processamento assíncrono: tenta ler de novo
+        order = _requisitar("GET", f"/v1/orders/{order['id']}")
+        dados = _dados_pix(order)
+    if not order.get("id") or not dados.get("qr_code"):
+        raise ErroApi(200, "resposta sem id ou qr_code")
+    return str(order["id"]), dados.get("ticket_url", ""), dados["qr_code"]
+
+
 def criar_cobranca_pix(solicitacao):
     """Cria a order com pagamento PIX e guarda id, link e copia e cola. Devolve True se deu certo."""
     if not configurado() or not solicitacao.aguardando_pagamento:
         return False
     valor = f"{solicitacao.taxa_valor:.2f}"
-    corpo = {
-        "type": "online", "processing_mode": "automatic", "total_amount": valor,
-        "external_reference": solicitacao.protocolo,
-        "description": f"Taxa de matrícula {solicitacao.link.ano_letivo.ano} — {solicitacao.nome_crianca}",
-        "payer": {"email": solicitacao.email or f"pagador+{solicitacao.protocolo.lower()}@margaretschool.com.br"},
-        "transactions": {"payments": [{
-            "amount": valor, "payment_method": {"id": "pix", "type": "bank_transfer"},
-            "expiration_time": _vencimento(solicitacao),
-        }]},
-    }
     # Mesma chave para a mesma reserva: se a chamada for repetida, o Mercado Pago não cria outra cobrança.
-    chave = f"matricula-{solicitacao.pk}-{int((solicitacao.reserva_expira_em or timezone.now()).timestamp())}"
+    chave = f"matricula-{solicitacao.pk}-{int((solicitacao.reserva_expira_em or timezone.now()).timestamp())}-{valor}"
     try:
-        order = _requisitar("POST", "/v1/orders", idempotencia=chave, json=corpo)
-        dados = _dados_pix(order)
-        if order.get("id") and not dados.get("qr_code"):  # processamento assíncrono: tenta ler de novo
-            order = _requisitar("GET", f"/v1/orders/{order['id']}")
-            dados = _dados_pix(order)
-        if not order.get("id") or not dados.get("qr_code"):
-            raise ErroApi(200, "resposta sem id ou qr_code")
+        id_order, url, qr_code = criar_order_pix(
+            valor=valor, referencia=solicitacao.protocolo, chave=chave, expiracao=_vencimento(solicitacao),
+            descricao=f"Taxa de matrícula {solicitacao.link.ano_letivo.ano} — {solicitacao.nome_crianca}",
+            email=solicitacao.email or f"pagador+{solicitacao.protocolo.lower()}@margaretschool.com.br")
     except Exception:
         log.exception("Falha ao criar a cobrança no Mercado Pago (pedido %s)", solicitacao.pk)
         return False
-    solicitacao.cobranca_id = str(order["id"])
-    solicitacao.cobranca_url = dados.get("ticket_url", "")
-    solicitacao.pix_copia_cola = dados["qr_code"]
+    solicitacao.cobranca_id = id_order
+    solicitacao.cobranca_url = url
+    solicitacao.pix_copia_cola = qr_code
     solicitacao.save(update_fields=["cobranca_id", "cobranca_url", "pix_copia_cola"])
     return True
 
@@ -160,6 +173,8 @@ def webhook(request):
         return HttpResponse(status=502)
     if order.get("status") != "processed":  # action_required, expired, canceled, failed...: nada a fazer
         return HttpResponse("ignorado")
+    if str(order.get("external_reference", "")).startswith("LP-"):
+        return _baixa_link_pagamento(order, id_order)
     solicitacao = S.objects.select_related("link__ano_letivo", "turma_desejada").filter(
         cobranca_id__iexact=str(order.get("id", ""))).first()
     if solicitacao is None or order.get("external_reference") != solicitacao.protocolo:
@@ -180,4 +195,36 @@ def webhook(request):
     solicitacao.pagamento_forma = FORMA
     solicitacao.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma"])
     avisar_pagamento_recebido(solicitacao, request, reserva_vencida)
+    return HttpResponse("ok")
+
+
+def _baixa_link_pagamento(order, id_order):
+    """Order de um link de pagamento avulso (financeiro.LinkPagamento): confere e dá a baixa."""
+    from financeiro.models import LinkPagamento as L
+    link = L.objects.filter(cobranca_id__iexact=str(order.get("id", ""))).first()
+    if link is None or order.get("external_reference") != link.referencia:
+        log.warning("Webhook do Mercado Pago para order desconhecida: %s", id_order)
+        return HttpResponse("desconhecida")
+    if link.status == L.Status.PAGO:
+        return HttpResponse("ok")
+    try:
+        pago = float(order.get("total_paid_amount") or 0)
+    except ValueError:
+        pago = 0.0
+    if pago + 0.005 < float(link.valor):
+        log.error("Order %s processada com valor menor que o link %s", id_order, link.pk)
+        return HttpResponse("valor divergente")
+    link.status = L.Status.PAGO
+    link.pago_em = timezone.now()
+    link.valor_pago = pago
+    link.save(update_fields=["status", "pago_em", "valor_pago"])
+    from django.utils.html import escape
+
+    from core.emails import avisar, enderecos_da_direcao
+    texto = (f"Pagamento recebido pelo link avulso.\n\n{link.descricao}\nValor: R$ {link.valor:.2f}\n"
+             f"Pagador: {link.pagador_nome or 'não informado'}\n")
+    try:
+        avisar(enderecos_da_direcao(), f"Pagamento recebido – {link.descricao}", texto, "<p>" + escape(texto).replace("\n", "<br>") + "</p>")
+    except Exception:
+        log.exception("Falha ao avisar a direção do pagamento do link %s", link.pk)
     return HttpResponse("ok")

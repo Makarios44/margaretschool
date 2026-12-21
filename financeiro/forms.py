@@ -7,7 +7,7 @@ from alunos.models import Aluno  # noqa: F401  (mantém ordem de apps)
 from core.forms import BootstrapFormMixin
 from matriculas.models import Matricula
 
-from .models import CategoriaDespesa, Cobranca, Despesa
+from .models import CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
 MESES = [
     (1, "Janeiro"), (2, "Fevereiro"), (3, "Março"), (4, "Abril"), (5, "Maio"), (6, "Junho"),
@@ -127,3 +127,9 @@ class DespesaForm(BootstrapFormMixin, forms.ModelForm):
         if arquivo and hasattr(arquivo, "size") and arquivo.size > self.TAMANHO_MAXIMO:
             raise forms.ValidationError("O arquivo é maior que 5 MB. Envie uma foto ou PDF menor.")
         return arquivo
+
+
+class LinkPagamentoForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = LinkPagamento
+        fields = ["descricao", "valor", "pagador_nome", "pagador_email"]

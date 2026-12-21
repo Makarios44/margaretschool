@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Q
+from django.utils import timezone
 
 from matriculas.models import Matricula
 
@@ -263,3 +264,51 @@ class Despesa(models.Model):
     @property
     def comprovante_e_imagem(self):
         return bool(self.comprovante) and self.comprovante.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+
+
+def _token_link():
+    import secrets
+    return secrets.token_urlsafe(16)
+
+
+class LinkPagamento(models.Model):
+    """Cobrança avulsa paga por um link público (PIX pelo Mercado Pago), fora das mensalidades e da matrícula."""
+
+    class Status(models.TextChoices):
+        ABERTO = "aberto", "Aguardando pagamento"
+        PAGO = "pago", "Pago"
+        CANCELADO = "cancelado", "Cancelado"
+
+    token = models.CharField(max_length=32, unique=True, default=_token_link, editable=False)
+    descricao = models.CharField("Descrição", max_length=120, help_text="Ex.: Passeio da turma, material, uniforme.")
+    valor = models.DecimalField("Valor (R$)", max_digits=8, decimal_places=2,
+                                validators=[MinValueValidator(Decimal("0.01"))])
+    pagador_nome = models.CharField("Nome de quem vai pagar", max_length=120, blank=True)
+    pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
+    cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
+    cobranca_url = models.URLField(max_length=500, blank=True)
+    pix_copia_cola = models.TextField(blank=True)
+    pix_expira_em = models.DateTimeField(null=True, blank=True)
+    pago_em = models.DateTimeField(null=True, blank=True)
+    valor_pago = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True)
+    criado_por = models.ForeignKey(dj_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-criado_em"]
+        verbose_name = "link de pagamento"
+        verbose_name_plural = "links de pagamento"
+
+    def __str__(self):
+        return f"{self.descricao} — R$ {self.valor}"
+
+    @property
+    def referencia(self):
+        """Vai como external_reference na order do Mercado Pago (o webhook usa o prefixo LP- para reconhecer)."""
+        return f"LP-{self.pk}"
+
+    @property
+    def pix_vigente(self):
+        return bool(self.pix_copia_cola and self.pix_expira_em and self.pix_expira_em > timezone.now())

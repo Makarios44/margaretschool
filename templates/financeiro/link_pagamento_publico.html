@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Pagamento | Margaret School{% endblock %}
+{% block content %}
+<section class="container py-4 py-md-5" style="max-width:600px">
+  <div class="panel text-center">
+    <h1 class="page-title mb-1">{{ link.descricao }}</h1>
+    <p class="display-6 fw-bold mb-3" style="color:#007CFC">R$ {{ link.valor|floatformat:2 }}</p>
+    {% if link.status == "pago" %}
+    <div class="alert alert-success" role="status"><strong>Pagamento confirmado.</strong> Obrigado! A escola já foi avisada.</div>
+    {% elif link.status == "cancelado" %}
+    <div class="alert alert-secondary" role="status">Este link foi cancelado. Fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong>.</div>
+    {% elif tem_pix %}
+    <div id="aguardando-pix" data-status="{% url 'link_pagamento_status' link.token %}">
+      <div class="mx-auto my-3" style="max-width:240px">{{ qr|safe }}</div>
+      <label class="form-label fw-bold" for="pix-codigo">PIX copia e cola</label>
+      <div class="input-group mb-2"><input class="form-control" id="pix-codigo" readonly value="{{ link.pix_copia_cola }}">
+        <button class="btn btn-primary copiar-link" type="button" data-link="{{ link.pix_copia_cola }}">Copiar</button></div>
+      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código. Esta página confirma sozinha assim que o pagamento cair.
+        O código vale até <strong>{{ link.pix_expira_em|date:"d/m/Y \à\s H:i" }}</strong>; depois, basta abrir este link de novo para gerar outro.</p>
+    </div>
+    {% else %}
+    <div class="alert alert-warning" role="alert">Não foi possível gerar o PIX agora. Tente novamente em instantes ou fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong>.</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/copiar-link.js' %}"></script><script src="{% static 'js/link-pagamento.js' %}"></script>{% endblock %}

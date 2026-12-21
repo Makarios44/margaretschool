@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 
 from core.views import midia
 from core.seo import robots_txt, sitemap_xml
+from financeiro.views import link_pagamento_publico, link_pagamento_status
 from pre_matriculas.mercadopago import webhook as mercadopago_webhook
 from pre_matriculas.views import enviar_documentos, formulario_publico, matricula_online, pedido_publico
 
@@ -24,6 +25,8 @@ urlpatterns = [
     path("calendario/", include("calendario.urls")),
     path("administracao/", include("administracao.urls")),
     path("", include("divulgacao.urls")),
+    path("pagar/<str:token>/", link_pagamento_publico, name="link_pagamento_publico"),
+    path("pagar/<str:token>/status/", link_pagamento_status, name="link_pagamento_status"),
     path("webhooks/mercadopago/", mercadopago_webhook, name="mercadopago_webhook"),
     path("matricula/", matricula_online, name="matricula_online"),
     path("pre-matricula/<str:token>/", formulario_publico, name="pre_matricula_publica"),

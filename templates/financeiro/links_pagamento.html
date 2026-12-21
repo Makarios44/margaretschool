@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Links de pagamento | Margaret School{% endblock %}
+{% block content %}
+<section class="container py-4">
+  <div class="page-bar"><h1 class="page-title">Financeiro</h1></div>
+  {% include "financeiro/_abas.html" with aba="links" %}
+  {% if not mp_configurado %}
+  <div class="alert alert-warning" role="alert">O Mercado Pago ainda não está configurado (falta <code>MERCADOPAGO_ACCESS_TOKEN</code> na Railway). Sem ele, o link não consegue gerar o PIX.</div>
+  {% endif %}
+  <div class="panel mb-4">
+    <h2 class="h5">Novo link de pagamento</h2>
+    <p class="text-secondary">Crie uma cobrança avulsa (passeio, material, uniforme ou um teste) e envie o link por WhatsApp ou e-mail. A pessoa paga por PIX e o sistema dá a baixa sozinho.</p>
+    <form method="post" class="row g-3">{% csrf_token %}
+      {% for e in form.non_field_errors %}<div class="col-12"><div class="invalid-feedback d-block">{{ e }}</div></div>{% endfor %}
+      {% include "partials/field.html" with field=form.descricao col="col-md-6" %}
+      {% include "partials/field.html" with field=form.valor col="col-md-3" %}
+      {% include "partials/field.html" with field=form.pagador_nome col="col-md-6" %}
+      {% include "partials/field.html" with field=form.pagador_email col="col-md-6" %}
+      <div class="col-12"><button class="btn btn-primary" type="submit"><i class="bi bi-link-45deg" aria-hidden="true"></i> Criar link</button></div>
+    </form>
+  </div>
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Descrição</th><th>Valor</th><th>Situação</th><th>Criado em</th><th></th></tr></thead>
+    <tbody>
+    {% for l, url in links %}
+      <tr>
+        <td>{{ l.descricao }}{% if l.pagador_nome %}<br><span class="small text-secondary">{{ l.pagador_nome }}</span>{% endif %}</td>
+        <td>R$ {{ l.valor|floatformat:2 }}</td>
+        <td>{% if l.status == "pago" %}<span class="badge text-bg-success">Pago em {{ l.pago_em|date:"d/m H:i" }}</span>
+            {% elif l.status == "cancelado" %}<span class="badge text-bg-secondary">Cancelado</span>
+            {% else %}<span class="badge text-bg-warning">Aguardando pagamento</span>{% endif %}</td>
+        <td>{{ l.criado_em|date:"d/m/Y H:i" }}</td>
+        <td class="text-end text-nowrap">
+          {% if l.status == "aberto" %}
+          <button class="btn btn-outline-primary btn-sm copiar-link" type="button" data-link="{{ url }}">Copiar link</button>
+          <a class="btn btn-outline-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">Abrir</a>
+          <form method="post" action="{% url 'link_pagamento_cancelar' l.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-danger btn-sm" type="submit">Cancelar</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="text-secondary">Nenhum link criado ainda.</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/copiar-link.js' %}"></script>{% endblock %}
