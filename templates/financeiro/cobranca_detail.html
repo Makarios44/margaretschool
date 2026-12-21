@@ -57,6 +57,7 @@
           </form>
         {% elif c.aberta %}
           <p>Ainda não foi paga.</p>
+          {% if c.boleto_url %}<p class="mb-2"><i class="bi bi-receipt" aria-hidden="true"></i> Boleto do carnê: <a href="{{ c.boleto_url }}" target="_blank" rel="noopener">abrir boleto</a></p>{% endif %}
           {% with link=link_pagamento %}
           <div class="care-box mb-3" role="note">
             <strong>Link de pagamento</strong> (PIX, cartão de crédito e débito)

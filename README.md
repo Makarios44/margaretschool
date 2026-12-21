@@ -379,3 +379,9 @@ Em **Financeiro → Links de pagamento** a secretaria cria uma cobrança avulsa 
 
 Na tela de uma cobrança em aberto, **Gerar link** cria o link (PIX, cartão de crédito e débito) com o valor de hoje (multa e juros incluídos se estiver vencida) e **Enviar por e-mail ao responsável** manda o link ao contratante (ou a outro responsável com e-mail). Quando a família paga, o webhook registra o pagamento no Financeiro (forma Pix ou Cartão) e o recibo fica disponível.
 Em **Financeiro → Cobranças**, **Enviar links do mês** faz isso para todas as mensalidades em aberto do mês filtrado (quem já recebeu não recebe de novo). Para enviar sozinho, agende `python manage.py enviar_links_mensalidades --dias 5` (variável `SITE_URL` define o endereço usado nos e-mails).
+
+## Carnê de boletos (Asaas)
+
+O Asaas é usado só para o carnê; PIX, cartão e débito continuam no Mercado Pago. Na matrícula, **Gerar carnê (boletos)** cria no Asaas um parcelamento com as mensalidades em aberto que ainda vão vencer (parcelas iguais, meses seguidos, mesmo dia; exige o CPF do responsável financeiro) e liga cada boleto à sua mensalidade. **Baixar carnê** traz o PDF pronto para imprimir. O boleto cobra depois do vencimento a mesma multa e os mesmos juros do Financeiro.
+Quando um boleto é pago, o webhook `https://margaretschool.com.br/webhooks/asaas/` (eventos de cobrança recebida/confirmada, com o token em `ASAAS_WEBHOOK_TOKEN`) dá a baixa na mensalidade com a forma Boleto. Se a mensalidade for paga por outro meio ou cancelada, o boleto é apagado no Asaas.
+O dinheiro do boleto fica no saldo do Asaas e precisa ser transferido por Pix ou TED para a conta da escola.

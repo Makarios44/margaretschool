@@ -94,6 +94,8 @@
       <h2 class="panel-title mb-0">Financeiro</h2>
       <div class="d-flex flex-wrap gap-2">
         {% if m.situacao == "ativo" %}<a class="btn btn-primary btn-sm" href="{% url 'gerar_mensalidades' m.pk %}">Gerar mensalidades</a>{% endif %}
+        {% if asaas_ativo and m.situacao == "ativo" %}<form method="post" action="{% url 'carne_gerar' m.pk %}" class="d-inline" onsubmit="return confirm('Gerar o carnê de boletos com as mensalidades em aberto que ainda vão vencer?');">{% csrf_token %}<button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-receipt" aria-hidden="true"></i> Gerar carnê (boletos)</button></form>{% endif %}
+        {% for car in carnes %}<a class="btn btn-outline-primary btn-sm" href="{% url 'carne_pdf' car %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar carnê{% if carnes|length > 1 %} {{ forloop.counter }}{% endif %}</a>{% endfor %}
         <a class="btn btn-outline-primary btn-sm" href="{% url 'cobranca_create' %}?matricula={{ m.pk }}">Nova cobrança</a>
       </div>
     </div>

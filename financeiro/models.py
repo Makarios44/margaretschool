@@ -42,6 +42,7 @@ class Cobranca(models.Model):
         DINHEIRO = "dinheiro", "Dinheiro"
         CARTAO = "cartao", "Cartão"
         TRANSFERENCIA = "transferencia", "Transferência"
+        BOLETO = "boleto", "Boleto"
 
     STATUS_LABELS = {
         "pendente": "Pendente", "vencida": "Vencida", "paga": "Paga", "cancelada": "Cancelada",
@@ -65,6 +66,10 @@ class Cobranca(models.Model):
     valor_pago = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True)
 
     observacoes = models.TextField("Observações", blank=True)
+    # Carnê de boletos no Asaas (uma parcela do parcelamento)
+    asaas_pagamento_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
+    asaas_parcelamento_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
+    boleto_url = models.URLField(max_length=500, blank=True, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -183,6 +188,8 @@ class Cobranca(models.Model):
         self.save()
         if self.tipo == self.Tipo.TAXA_MATRICULA:
             Matricula.objects.filter(pk=self.matricula_id).update(taxa_paga=True)
+        if forma != self.Forma.BOLETO:
+            self._cancelar_boleto()  # pago por outro meio: o boleto do carnê não pode mais ser pago
 
     @transaction.atomic
     def estornar(self):
@@ -202,6 +209,12 @@ class Cobranca(models.Model):
             raise ValueError("Só é possível cancelar cobranças em aberto.")
         self.situacao = self.Situacao.CANCELADA
         self.save()
+        self._cancelar_boleto()
+
+    def _cancelar_boleto(self):
+        if self.asaas_pagamento_id:
+            from . import asaas
+            asaas.cancelar_boleto(self)
 
 
 class CategoriaDespesa(models.Model):

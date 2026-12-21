@@ -1,4 +1,5 @@
 import csv
+import logging
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -7,7 +8,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import ExtractMonth
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,10 +19,11 @@ from core.mixins import staff_required
 from matriculas.models import Matricula
 
 from .forms import CobrancaForm, DespesaForm, GerarMensalidadesForm, LinkPagamentoForm, PagamentoForm
-from . import links
+from . import asaas, links
 from .models import LIQUIDO, CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
 C = Cobranca  # atalho
+log = logging.getLogger(__name__)
 
 
 def _primeiro_dia(d):
@@ -580,3 +582,38 @@ def mensalidades_enviar_links(request):
         msg += f" {r['falhas']} falharam (veja o log)."
     (messages.warning if r["sem_email"] or r["falhas"] else messages.success)(request, msg)
     return redirect(f"{reverse('cobranca_list')}?mes={mes:%Y-%m}")
+
+
+# ---------- carnê de boletos (Asaas) ----------
+
+@staff_required
+@require_POST
+def carne_gerar(request, matricula_pk):
+    m = get_object_or_404(Matricula.objects.select_related("aluno", "ano_letivo"), pk=matricula_pk)
+    if not asaas.configurado():
+        messages.error(request, "O Asaas ainda não está configurado (falta ASAAS_API_KEY na Railway).")
+        return redirect("matricula_detail", pk=m.pk)
+    try:
+        qtd = asaas.criar_carne(m)
+        messages.success(request, f"Carnê gerado com {qtd} boleto(s). Use \"Baixar carnê\" para imprimir.")
+    except asaas.ErroCarne as erro:
+        messages.error(request, str(erro))
+    except Exception:
+        log.exception("Falha ao gerar o carnê da matrícula %s", m.pk)
+        messages.error(request, "Não foi possível gerar o carnê no Asaas agora. Veja o log da Railway.")
+    return redirect("matricula_detail", pk=m.pk)
+
+
+@staff_required
+def carne_pdf(request, parcelamento):
+    if not C.objects.filter(asaas_parcelamento_id=parcelamento).exists():  # só carnês desta escola
+        raise Http404
+    try:
+        pdf = asaas.baixar_pdf(parcelamento)
+    except Exception:
+        log.exception("Falha ao baixar o carnê %s", parcelamento)
+        messages.error(request, "Não foi possível baixar o carnê no Asaas agora.")
+        return redirect(request.META.get("HTTP_REFERER") or "cobranca_list")
+    resposta = HttpResponse(pdf, content_type="application/pdf")
+    resposta["Content-Disposition"] = 'inline; filename="carne-margaret-school.pdf"'
+    return resposta

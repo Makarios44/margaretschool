@@ -227,6 +227,11 @@ SESSION_COOKIE_AGE = 60 * 60 * 10  # 10 horas: um dia de trabalho na secretaria
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Margaret School <margaret@margaretschool.com.br>")
 # Caixa da direção: recebe os avisos de matrícula, pagamentos e afins.
 EMAIL_DIRECAO = os.environ.get("EMAIL_DIRECAO", "direcao@margaretschool.com.br")
+# Carnê de boletos (Asaas). Sem ASAAS_API_KEY o botão de carnê não aparece. O PIX, cartão e débito são do Mercado Pago.
+ASAAS_API_KEY = os.environ.get("ASAAS_API_KEY", "").strip()
+ASAAS_WEBHOOK_TOKEN = os.environ.get("ASAAS_WEBHOOK_TOKEN", "").strip()
+# None = detecta pela chave (chaves de teste contêm "hmlg"); defina ASAAS_SANDBOX=1/0 para forçar.
+ASAAS_SANDBOX = _sim("ASAAS_SANDBOX", False) if os.environ.get("ASAAS_SANDBOX") else None
 # Endereço público do site (links nos e-mails enviados sem uma requisição, como os do comando agendado)
 SITE_URL = os.environ.get("SITE_URL", "https://margaretschool.com.br")
 SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)

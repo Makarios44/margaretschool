@@ -115,8 +115,10 @@ def _matricula_completa(pk):
 def matricula_detail(request, pk):
     m = _matricula_completa(pk)
     existentes = set(m.documentos.values_list("tipo", flat=True))
+    from django.conf import settings as dj
     return render(request, "matriculas/matricula_detail.html", {
-        "m": m, "cobrancas": m.cobrancas.all(),
+        "m": m, "cobrancas": m.cobrancas.all(), "asaas_ativo": bool(dj.ASAAS_API_KEY),
+        "carnes": list(m.cobrancas.exclude(asaas_parcelamento_id="").values_list("asaas_parcelamento_id", flat=True).distinct()),
         "docs_faltando": [(v, l) for v, l in DocumentoMatricula.Tipo.choices if v not in existentes],
     })
 
