@@ -291,7 +291,7 @@ class LinkPagamento(models.Model):
     pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
     # Cartão de crédito (Checkout Pro do Mercado Pago, parcelado)
-    aceita_cartao = models.BooleanField("Aceitar cartão de crédito", default=True)
+    aceita_cartao = models.BooleanField("Aceitar cartão (crédito e débito)", default=True)
     max_parcelas = models.PositiveSmallIntegerField("Parcelas no cartão (até)", default=1,
                                                     validators=[MinValueValidator(1), MaxValueValidator(12)])
     juros_parcelas_por = models.CharField("Quem paga o custo do parcelamento", max_length=7, choices=PagaPor.choices,

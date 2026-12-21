@@ -94,15 +94,15 @@ def criar_order_pix(*, valor, referencia, descricao, email, expiracao, chave):
 
 
 def criar_order_cartao(*, valor, referencia, descricao, email, retorno, max_parcelas, sem_juros_ate, chave):
-    """Cria uma order do Checkout Pro só para cartão de crédito. Devolve (id, checkout_url); levanta exceção se falhar.
+    """Cria uma order do Checkout Pro só para cartões. Devolve (id, checkout_url); levanta exceção se falhar.
 
     O comprador digita o cartão na página do Mercado Pago (o site nunca vê os dados do cartão).
     `sem_juros_ate` > 0: a escola assume os juros até essa parcela; 0: os juros do parcelamento ficam com a família.
     """
     pagamento = {
         "max_installments": max_parcelas,
-        # só cartão de crédito: PIX já tem o QR Code na própria página do link
-        "not_allowed_types": ["bank_transfer", "ticket", "atm", "debit_card", "account_money", "digital_currency", "prepaid_card"],
+        # só cartões (crédito, débito e pré-pago): PIX já tem o QR Code na própria página do link
+        "not_allowed_types": ["bank_transfer", "ticket", "atm", "account_money", "digital_currency"],
         "installments": {"interest_free": (
             {"type": "range", "values": [1, sem_juros_ate]} if sem_juros_ate > 1 else {"type": "none"})},
     }

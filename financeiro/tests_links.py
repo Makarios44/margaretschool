@@ -173,16 +173,15 @@ class LinkPagamentoTests(TestCase):
         pm = c["config"]["payment_method"]
         self.assertEqual(pm["max_installments"], 10)
         self.assertEqual(pm["installments"]["interest_free"], {"type": "range", "values": [1, 6]})
-        # só tipos que o Mercado Pago aceita no campo (ele recusou "wallet"); fica liberado apenas o cartão de crédito
-        self.assertEqual(set(pm["not_allowed_types"]), {"bank_transfer", "ticket", "atm", "debit_card", "account_money",
-                                                         "digital_currency", "prepaid_card"})
+        # só tipos que o Mercado Pago aceita no campo (ele recusou "wallet"); ficam liberados só os cartões (crédito, débito e pré-pago)
+        self.assertEqual(set(pm["not_allowed_types"]), {"bank_transfer", "ticket", "atm", "account_money", "digital_currency"})
         retorno = reverse("link_pagamento_publico", args=[link.token])
         self.assertTrue(c["config"]["online"]["success_url"].endswith(retorno))
         self.assertEqual(c["config"]["online"]["auto_return"], "approved")
         self.assertTrue(c["payer"]["email"])  # obrigatório no Checkout Pro
         pagina = self.client.get(retorno)
         self.assertContains(pagina, CHECKOUT)
-        self.assertContains(pagina, "Em até <strong>10x</strong>")
+        self.assertContains(pagina, "crédito em até <strong>10x</strong>")
         self.assertContains(pagina, "Sem juros até <strong>6x</strong>")
 
     def test_cartao_familia_paga_juros_manda_interest_free_none(self):

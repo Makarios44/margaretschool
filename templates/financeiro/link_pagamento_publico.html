@@ -23,12 +23,12 @@
       {% endif %}
       {% if tem_cartao %}
       {% if tem_pix %}<hr class="my-4">{% endif %}
-      <h2 class="h5">Pagar com cartão de crédito <span class="text-secondary fs-6">R$ {{ link.valor|floatformat:2 }}</span></h2>
+      <h2 class="h5">Pagar com cartão <span class="text-secondary fs-6">R$ {{ link.valor|floatformat:2 }}</span></h2>
       <p class="mb-2">
-        {% if link.max_parcelas > 1 %}Em até <strong>{{ link.max_parcelas }}x</strong>.
+        {% if link.max_parcelas > 1 %}Débito à vista, ou crédito em até <strong>{{ link.max_parcelas }}x</strong>.
           {% if link.sem_juros_ate > 1 %}Sem juros até <strong>{{ link.sem_juros_ate }}x</strong>{% if link.max_parcelas > link.sem_juros_ate %}; acima disso, com acréscimo{% endif %}.
           {% else %}Parcelas com acréscimo do cartão, que aparece na tela de pagamento.{% endif %}
-        {% else %}Pagamento à vista no cartão.{% endif %}
+        {% else %}Pagamento à vista no cartão de crédito ou débito.{% endif %}
       </p>
       <a class="btn btn-success btn-lg" href="{{ link.cartao_url }}"><i class="bi bi-credit-card" aria-hidden="true"></i> Pagar com cartão</a>
       <p class="small text-secondary mt-2 mb-0">Você será levado à página segura do Mercado Pago para digitar o cartão e volta para cá ao terminar.</p>
