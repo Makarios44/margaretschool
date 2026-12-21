@@ -343,11 +343,11 @@ O link de matrícula/rematrícula abre um passo a passo (5 etapas, pensado para 
 
 ## Cobrança automática pelo Mercado Pago (PIX)
 
-Com `MERCADOPAGO_ACCESS_TOKEN` definido, cada pedido **aceito** com taxa gera um pagamento PIX no Mercado Pago (`POST /v1/payments`, vence junto com a reserva da vaga). A família vê o QR Code e o copia e cola, e o pagamento é **baixado sozinho** pelo webhook (direção e família recebem e-mail). Sem o token, vale o PIX estático da escola com confirmação manual. Se o Mercado Pago falhar na hora do aceite, o sistema cai no PIX estático e o pedido não se perde; ao **reenviar o e-mail de aceite**, o sistema tenta criar a cobrança de novo (e cria outra se a anterior venceu).
+Usa a **API de Orders** do Mercado Pago (a de Payments, `/v1/payments`, está sendo descontinuada). Com `MERCADOPAGO_ACCESS_TOKEN` definido, cada pedido **aceito** com taxa gera uma order com pagamento PIX (`POST /v1/orders`, que vence junto com a reserva da vaga). A família vê o QR Code e o copia e cola, e o pagamento é **baixado sozinho** pelo webhook (direção e família recebem e-mail). Sem o token, vale o PIX estático da escola com confirmação manual. Se o Mercado Pago falhar na hora do aceite, o sistema cai no PIX estático e o pedido não se perde; ao **reenviar o e-mail de aceite**, o sistema tenta criar a cobrança de novo (e cria outra se a anterior venceu).
 
 Variáveis (Railway): `MERCADOPAGO_ACCESS_TOKEN` (Access Token de produção da aplicação; para testar, use o de teste) e `MERCADOPAGO_WEBHOOK_SECRET` (assinatura secreta do webhook).
 
-No painel do Mercado Pago (mercadopago.com.br/developers → Suas integrações → sua aplicação → Webhooks): URL de produção `https://margaretschool.com.br/webhooks/mercadopago/`, evento **Pagamentos**, e copie a **assinatura secreta** para `MERCADOPAGO_WEBHOOK_SECRET`. O webhook só dá a baixa depois de consultar o pagamento na API do Mercado Pago (status `approved`, valor igual ou maior que a taxa), então notificações falsas não marcam nada como pago.
+No painel do Mercado Pago (mercadopago.com.br/developers → Suas integrações → sua aplicação → Webhooks): URL de produção `https://margaretschool.com.br/webhooks/mercadopago/`, evento **Order (Mercado Pago)** (tópico `order`), e copie a **assinatura secreta** para `MERCADOPAGO_WEBHOOK_SECRET`. O webhook só dá a baixa depois de consultar a order na API (`GET /v1/orders/{id}`, status `processed`, mesma referência do pedido e valor igual ou maior que a taxa), então notificações falsas não marcam nada como pago.
 
 ## E-mail de matrícula confirmada (envio manual)
 

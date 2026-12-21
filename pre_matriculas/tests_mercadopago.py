@@ -22,24 +22,31 @@ from .tests_vagas_taxa import LOCMEM, dados
 SEGREDO = "segredo-do-webhook"
 MP = {"MERCADOPAGO_ACCESS_TOKEN": "APP_USR-teste", "MERCADOPAGO_WEBHOOK_SECRET": SEGREDO, **LOCMEM}
 COPIA = "00020126mercadopago-copia-e-cola6304ABCD"
-PAGAMENTO = 1234567890
+ORDER = "ORD01JYH1Z1YJN4HZ8J3Q0RB3YP6D"
 
 
 def falso_mp(metodo, caminho, **kw):
-    if metodo == "POST" and caminho == "/v1/payments":
+    if metodo == "POST" and caminho == "/v1/orders":
         c = kw["json"]
-        assert c["payment_method_id"] == "pix" and c["transaction_amount"] == 150.0
+        assert c["type"] == "online" and c["processing_mode"] == "automatic"
+        assert c["total_amount"] == "150.00" and c["transactions"]["payments"][0]["amount"] == "150.00"
+        assert c["transactions"]["payments"][0]["payment_method"] == {"id": "pix", "type": "bank_transfer"}
+        assert c["transactions"]["payments"][0]["expiration_time"].startswith("P")
         assert c["external_reference"].startswith("MS2027-") and c["payer"]["email"] == "paula@example.com"
         assert kw["idempotencia"].startswith("matricula-")
-        return {"id": PAGAMENTO, "status": "pending", "point_of_interaction": {"transaction_data": {
-            "qr_code": COPIA, "qr_code_base64": "x", "ticket_url": "https://www.mercadopago.com.br/sandbox/ticket"}}}
+        return {"id": ORDER, "status": "action_required", "status_detail": "waiting_transfer",
+                "transactions": {"payments": [{"id": "PAY1", "payment_method": {
+                    "id": "pix", "type": "bank_transfer", "qr_code": COPIA, "qr_code_base64": "x",
+                    "ticket_url": "https://www.mercadopago.com.br/sandbox/ticket"}}]}}
     raise AssertionError((metodo, caminho))
 
 
-def consulta(status="approved", valor=150.0, id_=PAGAMENTO):
+def consulta(status="processed", valor="150.00", id_=ORDER, referencia=None):
     def _f(metodo, caminho, **kw):
-        assert metodo == "GET" and caminho == f"/v1/payments/{id_}", (metodo, caminho)
-        return {"id": id_, "status": status, "transaction_amount": valor}
+        assert metodo == "GET" and caminho == f"/v1/orders/{id_}", (metodo, caminho)
+        pedido = SolicitacaoPreMatricula.objects.first()
+        return {"id": id_, "status": status, "status_detail": "accredited", "total_paid_amount": valor,
+                "external_reference": referencia or (pedido.protocolo if pedido else "")}
     return _f
 
 
@@ -63,14 +70,14 @@ class MercadoPagoTests(TestCase):
         r = self.client.get(reverse("pre_matricula_pedido", args=[link.token]))
         return link, r, m
 
-    def webhook(self, id_=PAGAMENTO, tipo="payment", assinar=True, segredo=SEGREDO, api=None, request_id="req-1"):
+    def webhook(self, id_=ORDER, tipo="order", assinar=True, segredo=SEGREDO, api=None, request_id="req-1"):
         ts = "1704908010"
         cabecalhos = {"x-request-id": request_id}
         if assinar:
             manifesto = f"id:{str(id_).lower()};request-id:{request_id};ts:{ts};"
             v1 = hmac.new(segredo.encode(), manifesto.encode(), hashlib.sha256).hexdigest()
             cabecalhos["x-signature"] = f"ts={ts},v1={v1}"
-        corpo = json.dumps({"type": tipo, "action": "payment.updated", "data": {"id": str(id_)}})
+        corpo = json.dumps({"type": tipo, "action": "order.processed", "data": {"id": str(id_)}})
         with mock.patch.object(mercadopago, "_requisitar", side_effect=api or consulta()) as m:
             r = self.client.post(f"{reverse('mercadopago_webhook')}?data.id={id_}&type={tipo}", corpo,
                                  content_type="application/json", headers=cabecalhos)
@@ -80,7 +87,7 @@ class MercadoPagoTests(TestCase):
     def test_cria_cobranca_e_mostra_pix_do_mercado_pago(self):
         link, r, m = self.enviar()
         s = link.solicitacao
-        self.assertEqual((s.cobranca_id, s.pix_copia_cola), (str(PAGAMENTO), COPIA))
+        self.assertEqual((s.cobranca_id, s.pix_copia_cola), (ORDER, COPIA))
         self.assertIn("mercadopago.com.br", s.cobranca_url)
         self.assertContains(r, COPIA)
         self.assertContains(r, "confirmado automaticamente")
@@ -98,6 +105,20 @@ class MercadoPagoTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(link.solicitacao.cobranca_id, "")
         self.assertEqual(link.solicitacao.pagamento_status, "pendente")  # aceito e cobrável, pelo PIX estático
+
+    def test_order_sem_qr_code_na_criacao_e_lida_de_novo(self):
+        def falso(metodo, caminho, **kw):
+            if metodo == "POST":
+                return {"id": ORDER, "status": "created", "transactions": {"payments": [{}]}}
+            assert (metodo, caminho) == ("GET", f"/v1/orders/{ORDER}")
+            return falso_mp("POST", "/v1/orders", idempotencia="matricula-x", json={
+                "type": "online", "processing_mode": "automatic", "total_amount": "150.00",
+                "external_reference": "MS2027-00001", "payer": {"email": "paula@example.com"},
+                "transactions": {"payments": [{"amount": "150.00", "payment_method": {"id": "pix", "type": "bank_transfer"},
+                                               "expiration_time": "P2DT0H0M"}]}})
+        link, _, m = self.enviar(falso=falso)
+        self.assertEqual((link.solicitacao.cobranca_id, link.solicitacao.pix_copia_cola), (ORDER, COPIA))
+        self.assertEqual(m.call_count, 2)
 
     def test_resposta_sem_qr_code_nao_vira_cobranca(self):
         link, _, _ = self.enviar(falso=lambda *a, **k: {"id": 1, "point_of_interaction": {}})
@@ -145,21 +166,21 @@ class MercadoPagoTests(TestCase):
 
     def test_pagamento_nao_aprovado_e_ignorado(self):
         link, _, _ = self.enviar()
-        for status in ("pending", "rejected", "cancelled"):
+        for status in ("action_required", "expired", "canceled", "failed"):
             self.assertEqual(self.webhook(api=consulta(status)).status_code, 200)
         link.solicitacao.refresh_from_db()
         self.assertEqual(link.solicitacao.pagamento_status, "pendente")
 
     def test_valor_menor_que_a_taxa_nao_da_baixa(self):
         link, _, _ = self.enviar()
-        self.webhook(api=consulta(valor=10.0))
+        self.webhook(api=consulta(valor="10.00"))
         link.solicitacao.refresh_from_db()
         self.assertEqual(link.solicitacao.pagamento_status, "pendente")
 
     def test_pagamentos_e_eventos_desconhecidos_sao_ignorados(self):
         link, _, _ = self.enviar()
-        self.assertEqual(self.webhook(tipo="subscription").status_code, 200)
-        self.assertEqual(self.webhook(id_=999, api=consulta(id_=999)).status_code, 200)  # aprovado, mas não é nosso
+        self.assertEqual(self.webhook(tipo="payment").status_code, 200)  # evento de outro tipo
+        self.assertEqual(self.webhook(id_="ORDOUTRA999", api=consulta(id_="ORDOUTRA999")).status_code, 200)  # processada, mas não é nossa
         self.assertEqual(self.webhook(id_="abc").status_code, 200)  # formato inválido: nem consulta
         link.solicitacao.refresh_from_db()
         self.assertEqual(link.solicitacao.pagamento_status, "pendente")
@@ -167,7 +188,7 @@ class MercadoPagoTests(TestCase):
     def test_notificacao_de_teste_do_painel_nao_quebra(self):
         def nao_achou(*a, **k):
             raise mercadopago.ErroApi(404, "not found")
-        self.assertEqual(self.webhook(id_=123456, api=nao_achou).status_code, 200)
+        self.assertEqual(self.webhook(id_="ORD00TESTE", api=nao_achou).status_code, 200)
 
     def test_erro_ao_consultar_pede_nova_tentativa(self):
         self.enviar()
@@ -209,7 +230,7 @@ class MercadoPagoTests(TestCase):
         with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_mp):
             self.client.post(reverse("pre_matricula_analisar", args=[link.solicitacao.pk]), {"acao": "reenviar_aceite"})
         link.solicitacao.refresh_from_db()
-        self.assertEqual(link.solicitacao.cobranca_id, str(PAGAMENTO))
+        self.assertEqual(link.solicitacao.cobranca_id, ORDER)
 
     def test_reenvio_com_reserva_vencida_troca_a_cobranca(self):
         link, _, _ = self.enviar()
@@ -221,16 +242,20 @@ class MercadoPagoTests(TestCase):
         self.assertEqual(m.call_count, 1)  # uma cobrança nova, com novo prazo
         link.solicitacao.refresh_from_db()
         self.assertTrue(link.solicitacao.reserva_ativa)
-        self.assertEqual(link.solicitacao.cobranca_id, str(PAGAMENTO))
+        self.assertEqual(link.solicitacao.cobranca_id, ORDER)
 
     def test_vencimento_respeita_os_limites_do_mercado_pago(self):
+        import re
         link, _, _ = self.enviar()
         s = link.solicitacao
+
+        def minutos(texto):
+            d, h, m = map(int, re.fullmatch(r"P(\d+)DT(\d+)H(\d+)M", texto).groups())
+            return d * 1440 + h * 60 + m
+
         s.reserva_expira_em = timezone.now() + timedelta(minutes=2)
-        antes = timezone.now()
-        venc = mercadopago._vencimento(s)
-        from datetime import datetime
-        dt = datetime.fromisoformat(venc)
-        self.assertGreaterEqual(dt, antes + timedelta(minutes=30))
+        self.assertGreaterEqual(minutos(mercadopago._vencimento(s)), 30)  # mínimo do Mercado Pago
         s.reserva_expira_em = timezone.now() + timedelta(days=90)
-        self.assertLessEqual(datetime.fromisoformat(mercadopago._vencimento(s)), timezone.now() + timedelta(days=30))
+        self.assertLessEqual(minutos(mercadopago._vencimento(s)), 30 * 1440)  # máximo
+        s.reserva_expira_em = timezone.now() + timedelta(hours=48)
+        self.assertIn(minutos(mercadopago._vencimento(s)), (2879, 2880))
