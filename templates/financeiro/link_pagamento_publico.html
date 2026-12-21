@@ -10,14 +10,31 @@
     <div class="alert alert-success" role="status"><strong>Pagamento confirmado.</strong> Obrigado! A escola já foi avisada.</div>
     {% elif link.status == "cancelado" %}
     <div class="alert alert-secondary" role="status">Este link foi cancelado. Fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong>.</div>
-    {% elif tem_pix %}
+    {% elif tem_pix or tem_cartao %}
     <div id="aguardando-pix" data-status="{% url 'link_pagamento_status' link.token %}">
+      {% if tem_pix %}
+      <h2 class="h5 mt-2">Pagar com PIX <span class="text-secondary fs-6">R$ {{ link.valor|floatformat:2 }}</span></h2>
       <div class="mx-auto my-3" style="max-width:240px">{{ qr|safe }}</div>
       <label class="form-label fw-bold" for="pix-codigo">PIX copia e cola</label>
       <div class="input-group mb-2"><input class="form-control" id="pix-codigo" readonly value="{{ link.pix_copia_cola }}">
         <button class="btn btn-primary copiar-link" type="button" data-link="{{ link.pix_copia_cola }}">Copiar</button></div>
-      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código. Esta página confirma sozinha assim que o pagamento cair.
+      <p class="small text-secondary mb-0">Abra o app do seu banco, escolha PIX e leia o QR Code ou cole o código.
         O código vale até <strong>{{ link.pix_expira_em|date:"d/m/Y \à\s H:i" }}</strong>; depois, basta abrir este link de novo para gerar outro.</p>
+      {% endif %}
+      {% if tem_cartao %}
+      {% if tem_pix %}<hr class="my-4">{% endif %}
+      <h2 class="h5">Pagar com cartão de crédito <span class="text-secondary fs-6">R$ {{ link.valor_cartao|floatformat:2 }}</span></h2>
+      <p class="mb-2">
+        {% if link.max_parcelas > 1 %}Em até <strong>{{ link.max_parcelas }}x</strong>.
+          {% if link.sem_juros_ate > 1 %}Sem juros até <strong>{{ link.sem_juros_ate }}x</strong>{% if link.max_parcelas > link.sem_juros_ate %}; acima disso, com os juros do cartão{% endif %}.
+          {% else %}Os juros do parcelamento aparecem na tela de pagamento.{% endif %}
+        {% else %}Pagamento à vista no cartão.{% endif %}
+        {% if link.acrescimo_cartao > 0 %}<br><span class="small text-secondary">O valor inclui R$ {{ link.acrescimo_cartao|floatformat:2 }} de taxa do cartão.</span>{% endif %}
+      </p>
+      <a class="btn btn-success btn-lg" href="{{ link.cartao_url }}"><i class="bi bi-credit-card" aria-hidden="true"></i> Pagar com cartão</a>
+      <p class="small text-secondary mt-2 mb-0">Você será levado à página segura do Mercado Pago para digitar o cartão e volta para cá ao terminar.</p>
+      {% endif %}
+      <p class="small text-secondary mt-3 mb-0">Esta página confirma sozinha assim que o pagamento cair.</p>
     </div>
     {% else %}
     <div class="alert alert-warning" role="alert">Não foi possível gerar o PIX agora. Tente novamente em instantes ou fale com a escola pelo telefone <strong>{{ escola.telefone }}</strong>.</div>

@@ -487,6 +487,30 @@ def _gerar_pix(link):
     return True
 
 
+def _gerar_cartao(link, request):
+    """Cria (ou renova) a order de cartão do link. Devolve True se o link tem um checkout de cartão vigente."""
+    from pre_matriculas import mercadopago
+    if not link.aceita_cartao or link.status != LinkPagamento.Status.ABERTO or not mercadopago.configurado():
+        return link.cartao_vigente
+    if link.cartao_vigente:
+        return True
+    expira = timezone.now() + timedelta(days=29)
+    valor = f"{link.valor_cartao:.2f}"
+    chave = f"linkc-{link.pk}-{int(expira.timestamp())}-{valor}-{link.max_parcelas}-{link.sem_juros_ate}"
+    retorno = request.build_absolute_uri(reverse("link_pagamento_publico", args=[link.token]))
+    try:
+        id_order, url = mercadopago.criar_order_cartao(
+            valor=valor, referencia=link.referencia + "-C", chave=chave, retorno=retorno, descricao=link.descricao[:120],
+            email=link.pagador_email or f"pagador+lp{link.pk}@margaretschool.com.br",
+            max_parcelas=link.max_parcelas, sem_juros_ate=link.sem_juros_ate)
+    except Exception:
+        mercadopago.log.exception("Falha ao criar o checkout de cartão do link de pagamento %s", link.pk)
+        return False
+    link.cartao_order_id, link.cartao_url, link.cartao_valor, link.cartao_expira_em = id_order, url, link.valor_cartao, expira
+    link.save(update_fields=["cartao_order_id", "cartao_url", "cartao_valor", "cartao_expira_em"])
+    return True
+
+
 @staff_required
 def link_pagamento_list(request):
     from pre_matriculas import mercadopago
@@ -496,10 +520,14 @@ def link_pagamento_list(request):
             link = form.save(commit=False)
             link.criado_por = request.user
             link.save()
-            if _gerar_pix(link):
+            pix_ok = _gerar_pix(link)
+            cartao_ok = _gerar_cartao(link, request) if link.aceita_cartao else True
+            if pix_ok and cartao_ok:
                 messages.success(request, "Link criado. Copie o endereço e envie para quem vai pagar.")
             else:
-                messages.warning(request, "O link foi criado, mas o PIX ainda não foi gerado. Confira se o Mercado Pago está configurado.")
+                messages.warning(request, "O link foi criado, mas " + (
+                    "o PIX" if not pix_ok and cartao_ok else "o pagamento no cartão" if pix_ok else "o PIX e o cartão") +
+                    " ainda não foi gerado. Confira se o Mercado Pago está configurado e veja o log da Railway.")
             return redirect("link_pagamento_list")
     else:
         form = LinkPagamentoForm()
@@ -530,8 +558,9 @@ def link_pagamento_publico(request, token):
     from pre_matriculas import pix
     link = get_object_or_404(LinkPagamento, token=token)
     tem_pix = _gerar_pix(link)
+    tem_cartao = _gerar_cartao(link, request)
     resposta = render(request, "financeiro/link_pagamento_publico.html", {
-        "link": link, "tem_pix": tem_pix, "qr": pix.qr_svg(link.pix_copia_cola) if tem_pix else "",
+        "link": link, "tem_pix": tem_pix, "tem_cartao": tem_cartao, "qr": pix.qr_svg(link.pix_copia_cola) if tem_pix else "",
         "escola": settings.ESCOLA})
     resposta["X-Robots-Tag"] = "noindex, nofollow"
     return resposta

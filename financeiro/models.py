@@ -1,10 +1,10 @@
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 
 from administracao import configuracao
 from django.conf import settings as dj_settings
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator, MinValueValidator
+from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Q
 from django.utils import timezone
@@ -274,6 +274,10 @@ def _token_link():
 class LinkPagamento(models.Model):
     """Cobrança avulsa paga por um link público (PIX pelo Mercado Pago), fora das mensalidades e da matrícula."""
 
+    class PagaPor(models.TextChoices):
+        ESCOLA = "escola", "A escola"
+        FAMILIA = "familia", "A família"
+
     class Status(models.TextChoices):
         ABERTO = "aberto", "Aguardando pagamento"
         PAGO = "pago", "Pago"
@@ -286,6 +290,24 @@ class LinkPagamento(models.Model):
     pagador_nome = models.CharField("Nome de quem vai pagar", max_length=120, blank=True)
     pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
+    # Cartão de crédito (Checkout Pro do Mercado Pago, parcelado)
+    aceita_cartao = models.BooleanField("Aceitar cartão de crédito", default=True)
+    taxa_cartao_paga_por = models.CharField("Quem paga a taxa do cartão", max_length=7, choices=PagaPor.choices,
+                                            default=PagaPor.ESCOLA)
+    taxa_cartao_percentual = models.DecimalField("Taxa do cartão (%)", max_digits=5, decimal_places=2, default=0,
+                                                 validators=[MinValueValidator(0), MaxValueValidator(30)])
+    max_parcelas = models.PositiveSmallIntegerField("Parcelas no cartão (até)", default=1,
+                                                    validators=[MinValueValidator(1), MaxValueValidator(12)])
+    juros_parcelas_por = models.CharField("Quem paga os juros do parcelamento", max_length=7, choices=PagaPor.choices,
+                                          default=PagaPor.FAMILIA)
+    parcelas_sem_juros = models.PositiveSmallIntegerField("Sem juros até (parcelas)", default=1,
+                                                          validators=[MinValueValidator(1), MaxValueValidator(12)])
+    cartao_order_id = models.CharField(max_length=40, blank=True, db_index=True)
+    cartao_url = models.URLField(max_length=500, blank=True)
+    cartao_valor = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True)
+    cartao_expira_em = models.DateTimeField(null=True, blank=True)
+    pago_order_id = models.CharField(max_length=40, blank=True)
+    pago_forma = models.CharField(max_length=20, blank=True)
     cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
     cobranca_url = models.URLField(max_length=500, blank=True)
     pix_copia_cola = models.TextField(blank=True)
@@ -308,6 +330,29 @@ class LinkPagamento(models.Model):
     def referencia(self):
         """Vai como external_reference na order do Mercado Pago (o webhook usa o prefixo LP- para reconhecer)."""
         return f"LP-{self.pk}"
+
+    @property
+    def valor_cartao(self):
+        """Valor cobrado no cartão: o valor do link, mais a taxa do cartão quando ela é repassada à família."""
+        pct = Decimal(self.taxa_cartao_percentual or 0)
+        if self.taxa_cartao_paga_por == self.PagaPor.FAMILIA and pct > 0:
+            return (self.valor / (1 - pct / 100)).quantize(CENTAVO, rounding=ROUND_UP)
+        return self.valor
+
+    @property
+    def acrescimo_cartao(self):
+        return self.valor_cartao - self.valor
+
+    @property
+    def sem_juros_ate(self):
+        """Até quantas parcelas a escola assume os juros (0 = a família paga os juros de qualquer parcelamento)."""
+        if self.juros_parcelas_por == self.PagaPor.ESCOLA:
+            return min(self.parcelas_sem_juros, self.max_parcelas)
+        return 0
+
+    @property
+    def cartao_vigente(self):
+        return bool(self.cartao_url and self.cartao_expira_em and self.cartao_expira_em > timezone.now())
 
     @property
     def pix_vigente(self):

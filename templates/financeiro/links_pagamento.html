@@ -17,6 +17,13 @@
       {% include "partials/field.html" with field=form.valor col="col-md-3" %}
       {% include "partials/field.html" with field=form.pagador_nome col="col-md-6" %}
       {% include "partials/field.html" with field=form.pagador_email col="col-md-6" %}
+      <div class="col-12"><hr class="my-1"><h3 class="h6 mb-0">Cartão de crédito</h3></div>
+      <div class="col-12"><div class="form-check">{{ form.aceita_cartao }}<label class="form-check-label" for="{{ form.aceita_cartao.id_for_label }}">{{ form.aceita_cartao.label }}</label></div></div>
+      {% include "partials/field.html" with field=form.taxa_cartao_paga_por col="col-md-4" %}
+      {% include "partials/field.html" with field=form.taxa_cartao_percentual col="col-md-4" %}
+      {% include "partials/field.html" with field=form.max_parcelas col="col-md-4" %}
+      {% include "partials/field.html" with field=form.juros_parcelas_por col="col-md-4" %}
+      {% include "partials/field.html" with field=form.parcelas_sem_juros col="col-md-4" %}
       <div class="col-12"><button class="btn btn-primary" type="submit"><i class="bi bi-link-45deg" aria-hidden="true"></i> Criar link</button></div>
     </form>
   </div>
@@ -26,8 +33,8 @@
     {% for l, url in links %}
       <tr>
         <td>{{ l.descricao }}{% if l.pagador_nome %}<br><span class="small text-secondary">{{ l.pagador_nome }}</span>{% endif %}</td>
-        <td>R$ {{ l.valor|floatformat:2 }}</td>
-        <td>{% if l.status == "pago" %}<span class="badge text-bg-success">Pago em {{ l.pago_em|date:"d/m H:i" }}</span>
+        <td>R$ {{ l.valor|floatformat:2 }}{% if l.aceita_cartao %}<br><span class="small text-secondary">cartão: R$ {{ l.valor_cartao|floatformat:2 }}, até {{ l.max_parcelas }}x</span>{% endif %}</td>
+        <td>{% if l.status == "pago" %}<span class="badge text-bg-success">Pago em {{ l.pago_em|date:"d/m H:i" }}{% if l.pago_forma %} ({{ l.pago_forma }}){% endif %}</span>
             {% elif l.status == "cancelado" %}<span class="badge text-bg-secondary">Cancelado</span>
             {% else %}<span class="badge text-bg-warning">Aguardando pagamento</span>{% endif %}</td>
         <td>{{ l.criado_em|date:"d/m/Y H:i" }}</td>

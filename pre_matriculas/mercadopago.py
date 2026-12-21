@@ -93,6 +93,34 @@ def criar_order_pix(*, valor, referencia, descricao, email, expiracao, chave):
     return str(order["id"]), dados.get("ticket_url", ""), dados["qr_code"]
 
 
+def criar_order_cartao(*, valor, referencia, descricao, email, retorno, max_parcelas, sem_juros_ate, chave):
+    """Cria uma order do Checkout Pro só para cartão de crédito. Devolve (id, checkout_url); levanta exceção se falhar.
+
+    O comprador digita o cartão na página do Mercado Pago (o site nunca vê os dados do cartão).
+    `sem_juros_ate` > 0: a escola assume os juros até essa parcela; 0: os juros do parcelamento ficam com a família.
+    """
+    pagamento = {
+        "max_installments": max_parcelas,
+        # só cartão de crédito: PIX já tem o QR Code na própria página do link
+        "not_allowed_types": ["bank_transfer", "ticket", "debit_card", "account_money", "wallet"],
+        "installments": {"interest_free": (
+            {"type": "range", "values": [1, sem_juros_ate]} if sem_juros_ate > 1 else {"type": "none"})},
+    }
+    corpo = {
+        "type": "online", "processing_mode": "manual", "total_amount": valor,
+        "external_reference": referencia, "description": descricao, "expiration_time": "P30D",
+        "payer": {"email": email},
+        "items": [{"title": descricao[:256], "unit_price": valor, "quantity": 1}],
+        "config": {"online": {"success_url": retorno, "failure_url": retorno, "pending_url": retorno,
+                              "auto_return": "approved"},
+                   "payment_method": pagamento},
+    }
+    order = _requisitar("POST", "/v1/orders", idempotencia=chave, json=corpo)
+    if not order.get("id") or not order.get("checkout_url"):
+        raise ErroApi(200, "resposta sem id ou checkout_url")
+    return str(order["id"]), order["checkout_url"]
+
+
 def criar_cobranca_pix(solicitacao):
     """Cria a order com pagamento PIX e guarda id, link e copia e cola. Devolve True se deu certo."""
     if not configurado() or not solicitacao.aguardando_pagamento:
@@ -199,32 +227,48 @@ def webhook(request):
 
 
 def _baixa_link_pagamento(order, id_order):
-    """Order de um link de pagamento avulso (financeiro.LinkPagamento): confere e dá a baixa."""
+    """Order de um link de pagamento avulso (financeiro.LinkPagamento), por PIX ou cartão: confere e dá a baixa."""
+    from django.db.models import Q
+
     from financeiro.models import LinkPagamento as L
-    link = L.objects.filter(cobranca_id__iexact=str(order.get("id", ""))).first()
-    if link is None or order.get("external_reference") != link.referencia:
+    id_ = str(order.get("id", ""))
+    link = L.objects.filter(Q(cobranca_id__iexact=id_) | Q(cartao_order_id__iexact=id_)).first()
+    if link is None or order.get("external_reference") not in (link.referencia, link.referencia + "-C"):
         log.warning("Webhook do Mercado Pago para order desconhecida: %s", id_order)
         return HttpResponse("desconhecida")
+    cartao = link.cartao_order_id.lower() == id_.lower()
+    forma = "cartão de crédito" if cartao else "PIX"
     if link.status == L.Status.PAGO:
+        if link.pago_order_id.lower() != id_.lower():  # a pessoa pagou por PIX e também pelo cartão
+            _avisar_direcao(f"Pagamento em duplicidade – {link.descricao}",
+                            f"O link '{link.descricao}' já tinha sido pago ({link.pago_forma}) e recebeu outro pagamento "
+                            f"por {forma} (order {id_}). Devolva um deles pelo painel do Mercado Pago.\n")
         return HttpResponse("ok")
     try:
         pago = float(order.get("total_paid_amount") or 0)
     except ValueError:
         pago = 0.0
-    if pago + 0.005 < float(link.valor):
+    esperado = link.valor_cartao if cartao else link.valor
+    if pago + 0.005 < float(esperado):
         log.error("Order %s processada com valor menor que o link %s", id_order, link.pk)
         return HttpResponse("valor divergente")
     link.status = L.Status.PAGO
     link.pago_em = timezone.now()
     link.valor_pago = pago
-    link.save(update_fields=["status", "pago_em", "valor_pago"])
+    link.pago_order_id = id_
+    link.pago_forma = forma
+    link.save(update_fields=["status", "pago_em", "valor_pago", "pago_order_id", "pago_forma"])
+    _avisar_direcao(f"Pagamento recebido – {link.descricao}",
+                    f"Pagamento recebido pelo link avulso.\n\n{link.descricao}\nForma: {forma}\n"
+                    f"Valor pago: R$ {pago:.2f}\nPagador: {link.pagador_nome or 'não informado'}\n")
+    return HttpResponse("ok")
+
+
+def _avisar_direcao(assunto, texto):
     from django.utils.html import escape
 
     from core.emails import avisar, enderecos_da_direcao
-    texto = (f"Pagamento recebido pelo link avulso.\n\n{link.descricao}\nValor: R$ {link.valor:.2f}\n"
-             f"Pagador: {link.pagador_nome or 'não informado'}\n")
     try:
-        avisar(enderecos_da_direcao(), f"Pagamento recebido – {link.descricao}", texto, "<p>" + escape(texto).replace("\n", "<br>") + "</p>")
+        avisar(enderecos_da_direcao(), assunto, texto, "<p>" + escape(texto).replace("\n", "<br>") + "</p>")
     except Exception:
-        log.exception("Falha ao avisar a direção do pagamento do link %s", link.pk)
-    return HttpResponse("ok")
+        log.exception("Falha ao avisar a direção: %s", assunto)

@@ -367,3 +367,11 @@ Na matrícula nova a família anexa, na etapa **Documentos**, fotos ou PDF de: c
 - Segurança: o tipo é conferido pelo **conteúdo** (PDF, JPG, PNG, WEBP ou HEIC; qualquer outra coisa é recusada), o nome no disco é aleatório, a pasta fica fora de `media/` e a resposta sai com `no-store` e `nosniff`.
 - **Importante na Railway:** os arquivos ficam em `DJANGO_MIDIA_PRIVADA` (padrão `midia_privada/`). O disco da Railway é apagado a cada deploy, então crie um **Volume** (ex.: montado em `/data`) e defina `DJANGO_MIDIA_PRIVADA=/data/midia_privada` e `DJANGO_MEDIA_ROOT=/data/media` (esta última guarda as fotos dos alunos e os comprovantes de despesa). Sem o Volume, os documentos somem no próximo deploy.
 - Dados pessoais de crianças: faça cópia periódica do volume e apague os documentos de pedidos rejeitados quando não forem mais necessários.
+
+## Links de pagamento avulso (PIX e cartão)
+
+Em **Financeiro → Links de pagamento** a secretaria cria uma cobrança avulsa e envia o link (`/pagar/<código>/`). A página mostra o PIX (QR e copia e cola) e, se o cartão estiver ligado, um botão que leva ao Checkout Pro do Mercado Pago (o cartão é digitado na página do Mercado Pago, nunca no site).
+
+- **Quem paga a taxa do cartão:** a escola (o valor do link não muda) ou a família (a taxa em % vem de Administração → Escola e é somada ao valor, sempre arredondando para cima para a escola receber o valor cheio).
+- **Parcelamento:** até quantas parcelas; e quem paga os juros: a família (juros do Mercado Pago na tela de pagamento) ou a escola, sem juros até N parcelas (`installments.interest_free`).
+- O webhook "Order (Mercado Pago)" dá a baixa dos dois meios. Se alguém pagar por PIX e por cartão, a direção recebe um aviso de pagamento em duplicidade.
