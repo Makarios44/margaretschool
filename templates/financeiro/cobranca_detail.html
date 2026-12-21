@@ -57,6 +57,22 @@
           </form>
         {% elif c.aberta %}
           <p>Ainda não foi paga.</p>
+          {% with link=link_pagamento %}
+          <div class="care-box mb-3" role="note">
+            <strong>Link de pagamento</strong> (PIX, cartão de crédito e débito)
+            {% if link %}
+              <div class="input-group input-group-sm my-2"><input class="form-control" readonly value="{{ link_url }}">
+                <button class="btn btn-outline-primary copiar-link" type="button" data-link="{{ link_url }}">Copiar</button></div>
+              <p class="small mb-2">Valor do link: <strong>R$ {{ link.valor|floatformat:"2g" }}</strong>{% if link.email_enviado_em %} · enviado para {{ link.email_enviado_para }} em {{ link.email_enviado_em|date:"d/m H:i" }}{% endif %}</p>
+            {% else %}
+              <p class="small mb-2">Ainda não foi gerado. Ao gerar, o pagamento no site dá a baixa nesta cobrança sozinho.</p>
+            {% endif %}
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post" action="{% url 'cobranca_gerar_link' c.pk %}">{% csrf_token %}<button class="btn btn-outline-primary btn-sm" type="submit">{% if link %}Atualizar link{% else %}Gerar link{% endif %}</button></form>
+              <form method="post" action="{% url 'cobranca_enviar_link' c.pk %}">{% csrf_token %}<button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar por e-mail ao responsável</button></form>
+            </div>
+          </div>
+          {% endwith %}
           <form method="post" action="{% url 'cobranca_cancelar' c.pk %}" onsubmit="return confirm('Cancelar esta cobrança?');">
             {% csrf_token %}
             <button class="btn btn-outline-danger btn-sm" type="submit">Cancelar cobrança</button>
@@ -70,3 +86,4 @@
   </div>
 </section>
 {% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/copiar-link.js' %}"></script>{% endblock %}

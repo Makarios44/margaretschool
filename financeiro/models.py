@@ -290,6 +290,13 @@ class LinkPagamento(models.Model):
     pagador_nome = models.CharField("Nome de quem vai pagar", max_length=120, blank=True)
     pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
+    # Mensalidade (ou outra cobrança do Financeiro) que este link paga; multa e juros valem para o dia em que o link foi gerado
+    cobranca = models.ForeignKey("Cobranca", null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="links_pagamento")
+    multa = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    juros = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    email_enviado_em = models.DateTimeField(null=True, blank=True)
+    email_enviado_para = models.CharField(max_length=254, blank=True)
     # Cartão de crédito (Checkout Pro do Mercado Pago, parcelado)
     aceita_cartao = models.BooleanField("Aceitar cartão (crédito e débito)", default=True)
     max_parcelas = models.PositiveSmallIntegerField("Parcelas no cartão (até)", default=1,
@@ -303,7 +310,7 @@ class LinkPagamento(models.Model):
     cartao_expira_em = models.DateTimeField(null=True, blank=True)
     pago_order_id = models.CharField(max_length=40, blank=True)
     pago_forma = models.CharField(max_length=20, blank=True)
-    cobranca_id = models.CharField(max_length=40, blank=True, db_index=True)
+    pix_order_id = models.CharField(max_length=40, blank=True, db_index=True)
     cobranca_url = models.URLField(max_length=500, blank=True)
     pix_copia_cola = models.TextField(blank=True)
     pix_expira_em = models.DateTimeField(null=True, blank=True)

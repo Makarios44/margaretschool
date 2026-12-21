@@ -374,3 +374,8 @@ Em **Financeiro → Links de pagamento** a secretaria cria uma cobrança avulsa 
 
 - **Parcelamento:** até quantas parcelas; e quem paga o custo: a família (o Mercado Pago soma o acréscimo do parcelamento na tela de pagamento, sem a escola informar percentual) ou a escola, sem acréscimo até N parcelas (`installments.interest_free`). A taxa do cartão à vista é descontada pelo Mercado Pago da escola.
 - O webhook "Order (Mercado Pago)" dá a baixa dos dois meios. Se alguém pagar por PIX e por cartão, a direção recebe um aviso de pagamento em duplicidade.
+
+## Link de pagamento das mensalidades
+
+Na tela de uma cobrança em aberto, **Gerar link** cria o link (PIX, cartão de crédito e débito) com o valor de hoje (multa e juros incluídos se estiver vencida) e **Enviar por e-mail ao responsável** manda o link ao contratante (ou a outro responsável com e-mail). Quando a família paga, o webhook registra o pagamento no Financeiro (forma Pix ou Cartão) e o recibo fica disponível.
+Em **Financeiro → Cobranças**, **Enviar links do mês** faz isso para todas as mensalidades em aberto do mês filtrado (quem já recebeu não recebe de novo). Para enviar sozinho, agende `python manage.py enviar_links_mensalidades --dias 5` (variável `SITE_URL` define o endereço usado nos e-mails).

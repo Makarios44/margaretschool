@@ -18,6 +18,7 @@ from core.mixins import staff_required
 from matriculas.models import Matricula
 
 from .forms import CobrancaForm, DespesaForm, GerarMensalidadesForm, LinkPagamentoForm, PagamentoForm
+from . import links
 from .models import LIQUIDO, CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
 C = Cobranca  # atalho
@@ -100,8 +101,10 @@ def cobranca_detail(request, pk):
     multa = juros = None
     if c.aberta and c.dias_atraso():
         multa, juros = c.calcular_encargos()
+    link = c.links_pagamento.filter(status=LinkPagamento.Status.ABERTO).first() if c.aberta else None
     return render(request, "financeiro/cobranca_detail.html", {
-        "c": c, "multa_hoje": multa, "juros_hoje": juros,
+        "c": c, "multa_hoje": multa, "juros_hoje": juros, "link_pagamento": link,
+        "link_url": links.url_publica(link, _base_url(request)) if link else "",
     })
 
 
@@ -466,51 +469,6 @@ def despesa_excluir(request, pk):
 
 # ---------- links de pagamento avulso (PIX pelo Mercado Pago) ----------
 
-def _gerar_pix(link):
-    """Cria (ou renova) o PIX do link. Devolve True se o link tem um PIX vigente."""
-    from pre_matriculas import mercadopago
-    if link.status != LinkPagamento.Status.ABERTO or not mercadopago.configurado():
-        return link.pix_vigente
-    if link.pix_vigente:
-        return True
-    expira = timezone.now() + timedelta(days=1)
-    chave = f"link-{link.pk}-{int(expira.timestamp())}-{link.valor}"
-    try:
-        id_order, url, qr = mercadopago.criar_order_pix(
-            valor=f"{link.valor:.2f}", referencia=link.referencia, chave=chave, expiracao=mercadopago._duracao(expira),
-            descricao=link.descricao[:120], email=link.pagador_email or f"pagador+lp{link.pk}@margaretschool.com.br")
-    except Exception:
-        mercadopago.log.exception("Falha ao criar o PIX do link de pagamento %s", link.pk)
-        return False
-    link.cobranca_id, link.cobranca_url, link.pix_copia_cola, link.pix_expira_em = id_order, url, qr, expira
-    link.save(update_fields=["cobranca_id", "cobranca_url", "pix_copia_cola", "pix_expira_em"])
-    return True
-
-
-def _gerar_cartao(link, request):
-    """Cria (ou renova) a order de cartão do link. Devolve True se o link tem um checkout de cartão vigente."""
-    from pre_matriculas import mercadopago
-    if not link.aceita_cartao or link.status != LinkPagamento.Status.ABERTO or not mercadopago.configurado():
-        return link.cartao_vigente
-    if link.cartao_vigente:
-        return True
-    expira = timezone.now() + timedelta(days=29)
-    valor = f"{link.valor:.2f}"
-    chave = f"linkc-{link.pk}-{int(expira.timestamp())}-{valor}-{link.max_parcelas}-{link.sem_juros_ate}"
-    retorno = request.build_absolute_uri(reverse("link_pagamento_publico", args=[link.token]))
-    try:
-        id_order, url = mercadopago.criar_order_cartao(
-            valor=valor, referencia=link.referencia + "-C", chave=chave, retorno=retorno, descricao=link.descricao[:120],
-            email=link.pagador_email or f"pagador+lp{link.pk}@margaretschool.com.br",
-            max_parcelas=link.max_parcelas, sem_juros_ate=link.sem_juros_ate)
-    except Exception:
-        mercadopago.log.exception("Falha ao criar o checkout de cartão do link de pagamento %s", link.pk)
-        return False
-    link.cartao_order_id, link.cartao_url, link.cartao_expira_em = id_order, url, expira
-    link.save(update_fields=["cartao_order_id", "cartao_url", "cartao_expira_em"])
-    return True
-
-
 @staff_required
 def link_pagamento_list(request):
     from pre_matriculas import mercadopago
@@ -520,8 +478,8 @@ def link_pagamento_list(request):
             link = form.save(commit=False)
             link.criado_por = request.user
             link.save()
-            pix_ok = _gerar_pix(link)
-            cartao_ok = _gerar_cartao(link, request) if link.aceita_cartao else True
+            pix_ok = links.gerar_pix(link)
+            cartao_ok = links.gerar_cartao(link, _base_url(request)) if link.aceita_cartao else True
             if pix_ok and cartao_ok:
                 messages.success(request, "Link criado. Copie o endereço e envie para quem vai pagar.")
             else:
@@ -531,10 +489,10 @@ def link_pagamento_list(request):
             return redirect("link_pagamento_list")
     else:
         form = LinkPagamentoForm()
-    links = [(l, request.build_absolute_uri(reverse("link_pagamento_publico", args=[l.token])))
+    itens = [(l, request.build_absolute_uri(reverse("link_pagamento_publico", args=[l.token])))
              for l in LinkPagamento.objects.all()[:100]]
     return render(request, "financeiro/links_pagamento.html", {
-        "form": form, "links": links, "mp_configurado": mercadopago.configurado(), "aba": "links"})
+        "form": form, "links": itens, "mp_configurado": mercadopago.configurado(), "aba": "links"})
 
 
 @staff_required
@@ -557,8 +515,8 @@ def link_pagamento_publico(request, token):
 
     from pre_matriculas import pix
     link = get_object_or_404(LinkPagamento, token=token)
-    tem_pix = _gerar_pix(link)
-    tem_cartao = _gerar_cartao(link, request)
+    tem_pix = links.gerar_pix(link)
+    tem_cartao = links.gerar_cartao(link, _base_url(request))
     resposta = render(request, "financeiro/link_pagamento_publico.html", {
         "link": link, "tem_pix": tem_pix, "tem_cartao": tem_cartao, "qr": pix.qr_svg(link.pix_copia_cola) if tem_pix else "",
         "escola": settings.ESCOLA})
@@ -570,3 +528,55 @@ def link_pagamento_publico(request, token):
 def link_pagamento_status(request, token):
     link = get_object_or_404(LinkPagamento, token=token)
     return JsonResponse({"status": link.status})
+
+
+def _base_url(request):
+    return f"{request.scheme}://{request.get_host()}"
+
+
+# ---------- link de pagamento de uma cobrança (mensalidade) ----------
+
+@staff_required
+@require_POST
+def cobranca_gerar_link(request, pk):
+    c = get_object_or_404(C.objects.select_related("matricula__aluno"), pk=pk)
+    if not c.aberta:
+        messages.error(request, "Só cobranças em aberto têm link de pagamento.")
+        return redirect("cobranca_detail", pk=pk)
+    link = links.link_da_cobranca(c, request.user)
+    if links.preparar_link(link, _base_url(request)):
+        messages.success(request, "Link de pagamento pronto. Copie o endereço ou envie por e-mail ao responsável.")
+    else:
+        messages.warning(request, "O link foi criado, mas o PIX ou o cartão ainda não foi gerado. Veja o log da Railway.")
+    return redirect("cobranca_detail", pk=pk)
+
+
+@staff_required
+@require_POST
+def cobranca_enviar_link(request, pk):
+    c = get_object_or_404(C.objects.select_related("matricula__aluno"), pk=pk)
+    if not c.aberta:
+        messages.error(request, "Só cobranças em aberto têm link de pagamento.")
+        return redirect("cobranca_detail", pk=pk)
+    ok, detalhe = links.enviar_link_por_email(c, _base_url(request), request.user)
+    (messages.success if ok else messages.error)(request, f"E-mail enviado para {detalhe}." if ok else detalhe)
+    return redirect("cobranca_detail", pk=pk)
+
+
+@staff_required
+@require_POST
+def mensalidades_enviar_links(request):
+    """Gera e envia por e-mail o link de todas as mensalidades em aberto do mês (as que já receberam não repetem)."""
+    mes = _parse_mes(request.POST.get("mes", ""))
+    qs = C.objects.filter(tipo=C.Tipo.MENSALIDADE, situacao=C.Situacao.ABERTA,
+                          vencimento__range=(mes, _ultimo_dia(mes))).select_related("matricula__aluno")
+    r = links.enviar_em_lote(qs, _base_url(request), request.user)
+    msg = f"{r['enviados']} e-mail(s) enviado(s)."
+    if r["ja_enviados"]:
+        msg += f" {r['ja_enviados']} já tinham recebido."
+    if r["sem_email"]:
+        msg += f" {r['sem_email']} sem e-mail de responsável: {', '.join(r['nomes_sem_email'][:8])}."
+    if r["falhas"]:
+        msg += f" {r['falhas']} falharam (veja o log)."
+    (messages.warning if r["sem_email"] or r["falhas"] else messages.success)(request, msg)
+    return redirect(f"{reverse('cobranca_list')}?mes={mes:%Y-%m}")

@@ -6,6 +6,9 @@
     <h1 class="page-title">Financeiro</h1>
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-outline-primary" href="{% url 'relatorio_mensal' %}"><i class="bi bi-bar-chart" aria-hidden="true"></i> Relatório mensal</a>
+      <form method="post" action="{% url 'mensalidades_enviar_links' %}" class="d-inline" onsubmit="return confirm('Enviar por e-mail o link de pagamento de todas as mensalidades em aberto deste mês? Quem já recebeu não recebe de novo.');">{% csrf_token %}
+        <input type="hidden" name="mes" value="{{ f.mes }}">
+        <button class="btn btn-outline-primary" type="submit"><i class="bi bi-envelope-paper" aria-hidden="true"></i> Enviar links do mês</button></form>
       <a class="btn btn-primary" href="{% url 'cobranca_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova cobrança</a>
     </div>
   </div>

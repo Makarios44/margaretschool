@@ -232,7 +232,7 @@ def _baixa_link_pagamento(order, id_order):
 
     from financeiro.models import LinkPagamento as L
     id_ = str(order.get("id", ""))
-    link = L.objects.filter(Q(cobranca_id__iexact=id_) | Q(cartao_order_id__iexact=id_)).first()
+    link = L.objects.filter(Q(pix_order_id__iexact=id_) | Q(cartao_order_id__iexact=id_)).first()
     if link is None or order.get("external_reference") not in (link.referencia, link.referencia + "-C"):
         log.warning("Webhook do Mercado Pago para order desconhecida: %s", id_order)
         return HttpResponse("desconhecida")
@@ -251,6 +251,11 @@ def _baixa_link_pagamento(order, id_order):
     if pago + 0.005 < float(link.valor):  # com juros de parcelamento pagos pela família, o total pago é maior
         log.error("Order %s processada com valor menor que o link %s", id_order, link.pk)
         return HttpResponse("valor divergente")
+    from financeiro import links as financeiro_links
+    if not financeiro_links.baixar_cobranca(link, cartao):  # a mensalidade já estava paga ou foi cancelada
+        _avisar_direcao(f"Pagamento recebido para cobrança já fechada – {link.descricao}",
+                        f"O link '{link.descricao}' foi pago por {forma} (order {id_}), mas a cobrança no Financeiro "
+                        f"não está mais em aberto. Confira e, se for o caso, devolva o valor pelo painel do Mercado Pago.\n")
     link.status = L.Status.PAGO
     link.pago_em = timezone.now()
     link.valor_pago = pago

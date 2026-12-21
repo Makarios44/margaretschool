@@ -81,7 +81,7 @@ class LinkPagamentoTests(TestCase):
         r, m = self.criar()
         self.assertRedirects(r, reverse("link_pagamento_list"), fetch_redirect_response=False)
         link = LinkPagamento.objects.get()
-        self.assertEqual((link.cobranca_id, link.pix_copia_cola, link.status), (ORDER, COPIA, "aberto"))
+        self.assertEqual((link.pix_order_id, link.pix_copia_cola, link.status), (ORDER, COPIA, "aberto"))
         self.assertTrue(link.pix_vigente)
         pagina = self.client.get(reverse("link_pagamento_publico", args=[link.token]))  # sem login
         self.assertContains(pagina, COPIA)
