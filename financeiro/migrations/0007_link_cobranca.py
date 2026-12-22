@@ -11,10 +11,22 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # No Postgres o índice do campo antigo manteria o nome "..._cobranca_id_..." e bateria com o
+        # índice da nova chave estrangeira: tira o índice, renomeia e recria com o nome novo.
+        migrations.AlterField(
+            model_name="linkpagamento",
+            name="cobranca_id",
+            field=models.CharField(blank=True, max_length=40),
+        ),
         migrations.RenameField(
             model_name="linkpagamento",
             old_name="cobranca_id",
             new_name="pix_order_id",
+        ),
+        migrations.AlterField(
+            model_name="linkpagamento",
+            name="pix_order_id",
+            field=models.CharField(blank=True, db_index=True, max_length=40),
         ),
         migrations.AddField(
             model_name="linkpagamento",
