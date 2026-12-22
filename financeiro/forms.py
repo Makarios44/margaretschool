@@ -6,6 +6,7 @@ from django.db.models import Q
 from alunos.models import Aluno  # noqa: F401  (mantém ordem de apps)
 from core.forms import BootstrapFormMixin
 from matriculas.models import Matricula
+from pre_matriculas.models import SolicitacaoPreMatricula
 
 from .models import CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
@@ -130,13 +131,26 @@ class DespesaForm(BootstrapFormMixin, forms.ModelForm):
 
 
 class LinkPagamentoForm(BootstrapFormMixin, forms.ModelForm):
+    solicitacao = forms.ModelChoiceField(
+        queryset=SolicitacaoPreMatricula.objects.none(), required=False, label="Vincular a um pedido de matrícula",
+        empty_label="Nenhum (cobrança avulsa)",
+        help_text="Para a reserva da vaga: quando o link for pago, o pagamento fica ligado a este pedido e a quem pagou.")
+
     class Meta:
         model = LinkPagamento
-        fields = ["descricao", "valor", "pagador_nome", "pagador_email", "aceita_cartao", "max_parcelas",
+        fields = ["solicitacao", "descricao", "valor", "pagador_nome", "pagador_email", "aceita_cartao", "max_parcelas",
                   "juros_parcelas_por", "parcelas_sem_juros"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["solicitacao"].queryset = (
+            SolicitacaoPreMatricula.objects.exclude(status=SolicitacaoPreMatricula.Status.REJEITADA)
+            .exclude(pagamento_status=SolicitacaoPreMatricula.Pagamento.PAGO).order_by("-enviada_em", "-pk"))
+        self.fields["solicitacao"].label_from_instance = lambda s: f"{s.protocolo} — {s.nome_crianca} (resp. {s.nome_responsavel})"
+        for nome in ("descricao", "valor"):
+            self.fields[nome].required = False
+        self.fields["descricao"].help_text = "Em branco: usa “Reserva de vaga” e o nome da criança."
+        self.fields["valor"].help_text = "Em branco com um pedido escolhido: usa a taxa de matrícula do pedido."
         self.fields["juros_parcelas_por"].choices = [
             ("familia", "A família (o Mercado Pago soma o acréscimo do parcelamento na tela de pagamento)"),
             ("escola", "A escola (parcelas sem juros para a família)")]
@@ -145,6 +159,20 @@ class LinkPagamentoForm(BootstrapFormMixin, forms.ModelForm):
 
     def clean(self):
         d = super().clean()
+        pedido = d.get("solicitacao")
+        if pedido:
+            d["pagador_nome"] = d.get("pagador_nome") or pedido.nome_responsavel
+            d["pagador_email"] = d.get("pagador_email") or pedido.email
+            if not d.get("descricao"):
+                d["descricao"] = f"Reserva de vaga {pedido.link.ano_letivo.ano} — {pedido.nome_crianca}"[:120]
+            if not d.get("valor") and pedido.taxa_valor:
+                d["valor"] = pedido.taxa_valor
+        if not d.get("descricao"):
+            self.add_error("descricao", "Informe a descrição ou escolha um pedido de matrícula.")
+        if not d.get("valor"):
+            self.add_error("valor", "Informe o valor.")
+        elif d["valor"] <= 0:
+            self.add_error("valor", "O valor precisa ser maior que zero.")
         if not d.get("aceita_cartao"):
             d["max_parcelas"], d["parcelas_sem_juros"] = 1, 1
             d["juros_parcelas_por"] = LinkPagamento.PagaPor.FAMILIA

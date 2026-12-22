@@ -348,8 +348,10 @@ def _lancar_taxa_paga(matricula, solicitacao):
     forma = FORMAS_FINANCEIRO.get(solicitacao.pagamento_forma, Cobranca.Forma.PIX)
     matricula.taxa_matricula = solicitacao.taxa_valor
     matricula.save(update_fields=["taxa_matricula"])
+    pago = solicitacao.links_pagamento.filter(status="pago").order_by("-pago_em").first()
     c = Cobranca.objects.create(
-        matricula=matricula, tipo=Cobranca.Tipo.TAXA_MATRICULA, descricao="Taxa de matrícula", vencimento=quando,
+        matricula=matricula, tipo=Cobranca.Tipo.TAXA_MATRICULA,
+        descricao=(pago.descricao if pago else "Taxa de matrícula")[:120], vencimento=quando,
         valor=solicitacao.taxa_valor, observacoes=f"Paga pelo site na pré-matrícula {solicitacao.protocolo}.")
     c.registrar_pagamento(
         quando, forma, multa=Decimal("0.00"), juros=Decimal("0.00"), observacoes=c.observacoes,

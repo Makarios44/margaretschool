@@ -479,6 +479,10 @@ def link_pagamento_list(request):
         if form.is_valid():
             link = form.save(commit=False)
             link.criado_por = request.user
+            if link.solicitacao_id:
+                link.pagador_documento = link.solicitacao.cpf_responsavel[:18]
+                link.solicitacao.links_pagamento.filter(status=LinkPagamento.Status.ABERTO).update(
+                    status=LinkPagamento.Status.CANCELADO)  # um único link aberto por pedido
             link.save()
             pix_ok = links.gerar_pix(link)
             cartao_ok = links.gerar_cartao(link, _base_url(request)) if link.aceita_cartao else True

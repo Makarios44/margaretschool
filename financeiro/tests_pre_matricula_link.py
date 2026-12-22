@@ -130,3 +130,41 @@ class LinkDePreMatriculaTests(TestCase):
         self.assertFalse(Despesa.objects.exists() or LinkPagamento.objects.exists() or Cobranca.objects.exists())
         self.assertTrue(CategoriaDespesa.objects.exists())
         self.assertTrue(SolicitacaoPreMatricula.objects.exists())
+
+
+@override_settings(**MP)
+class ReservaDeVagaTests(LinkDePreMatriculaTests):
+    """Link avulso criado na tela de links e vinculado a um pedido (reserva da vaga)."""
+
+    def criar(self, **extra):
+        dados_ = {"solicitacao": self.s.pk, "descricao": "", "valor": "", "pagador_nome": "", "pagador_email": "",
+                  "max_parcelas": "1", "juros_parcelas_por": "familia", "parcelas_sem_juros": "1", **extra}
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_link):
+            return self.client.post(reverse("link_pagamento_list"), dados_)
+
+    def test_link_avulso_vinculado_usa_dados_do_pedido(self):
+        self.criar()
+        link = LinkPagamento.objects.get()
+        self.assertEqual((link.solicitacao, link.valor, link.pagador_nome), (self.s, self.s.taxa_valor, self.s.nome_responsavel))
+        self.assertIn("Reserva de vaga", link.descricao)
+        self.assertContains(self.client.get(reverse("link_pagamento_list")), self.s.protocolo)
+
+    def test_reserva_com_valor_proprio_entra_no_financeiro_com_a_descricao(self):
+        self.criar(valor="80.00", descricao="Reserva da vaga — sinal")
+        self.pagar_link(valor="80.00")
+        self.s.refresh_from_db()
+        self.assertEqual((self.s.pagamento_status, self.s.taxa_valor), ("pago", Decimal("80.00")))
+        self.client.post(self.url, {"turma": self.turma.pk, "mensalidade": "600", "taxa_matricula": "0",
+                                    "dia_vencimento": "10", "tipo": "nova"})
+        c = Cobranca.objects.get(tipo=Cobranca.Tipo.TAXA_MATRICULA)
+        self.assertEqual((c.valor_pago, c.descricao, c.pagador_nome), (Decimal("80.00"), "Reserva da vaga — sinal", self.s.nome_responsavel))
+
+    def test_novo_link_do_pedido_cancela_o_anterior(self):
+        self.criar(valor="80.00")
+        self.criar(valor="90.00")
+        self.assertEqual(LinkPagamento.objects.filter(status="aberto").count(), 1)
+
+    def test_pedido_rejeitado_ou_pago_nao_aparece_na_lista(self):
+        self.s.status = "rejeitada"
+        self.s.save(update_fields=["status"])
+        self.assertNotContains(self.client.get(reverse("link_pagamento_list")), self.s.protocolo)

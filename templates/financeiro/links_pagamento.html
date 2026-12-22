@@ -10,9 +10,10 @@
   {% endif %}
   <div class="panel mb-4">
     <h2 class="h5">Novo link de pagamento</h2>
-    <p class="text-secondary">Crie uma cobrança avulsa (passeio, material, uniforme ou um teste) e envie o link por WhatsApp ou e-mail. A pessoa paga por PIX e o sistema dá a baixa sozinho.</p>
+    <p class="text-secondary">Crie uma cobrança avulsa (reserva de vaga, passeio, material, uniforme ou um teste) e envie o link por WhatsApp ou e-mail. A pessoa paga por PIX e o sistema dá a baixa sozinho.</p>
     <form method="post" class="row g-3">{% csrf_token %}
       {% for e in form.non_field_errors %}<div class="col-12"><div class="invalid-feedback d-block">{{ e }}</div></div>{% endfor %}
+      {% include "partials/field.html" with field=form.solicitacao col="col-12" %}
       {% include "partials/field.html" with field=form.descricao col="col-md-6" %}
       {% include "partials/field.html" with field=form.valor col="col-md-3" %}
       {% include "partials/field.html" with field=form.pagador_nome col="col-md-6" %}
@@ -30,7 +31,7 @@
     <tbody>
     {% for l, url in links %}
       <tr>
-        <td>{{ l.descricao }}{% if l.pagador_nome %}<br><span class="small text-secondary">{{ l.pagador_nome }}</span>{% endif %}</td>
+        <td>{{ l.descricao }}{% if l.pagador_nome %}<br><span class="small text-secondary">{{ l.pagador_nome }}</span>{% endif %}{% if l.solicitacao %}<br><a class="small" href="{% url 'pre_matricula_analisar' l.solicitacao.pk %}"><i class="bi bi-person-check" aria-hidden="true"></i> Pedido {{ l.solicitacao.protocolo }} — {{ l.solicitacao.nome_crianca }}</a>{% endif %}</td>
         <td>R$ {{ l.valor|floatformat:2 }}{% if l.aceita_cartao %}<br><span class="small text-secondary">cartão em até {{ l.max_parcelas }}x</span>{% endif %}</td>
         <td>{% if l.status == "pago" %}<span class="badge text-bg-success">Pago em {{ l.pago_em|date:"d/m H:i" }}{% if l.pago_forma %} ({{ l.pago_forma }}){% endif %}</span>
             {% elif l.status == "cancelado" %}<span class="badge text-bg-secondary">Cancelado</span>

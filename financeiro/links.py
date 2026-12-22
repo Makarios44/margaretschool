@@ -186,7 +186,8 @@ def baixar_solicitacao(link, request, forma, order_id):
         return
     reserva_vencida = s.aceita and not s.reserva_ativa
     s.pagamento_status, s.pago_em, s.pagamento_forma = S.Pagamento.PAGO, timezone.now(), f"mercadopago-{forma}"
-    s.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma"])
+    s.taxa_valor = link.valor  # o que foi pago é o que consta no pedido (a reserva pode ter valor diferente da taxa padrão)
+    s.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma", "taxa_valor"])
     avisar_pagamento_recebido(s, request, reserva_vencida)
 
 
