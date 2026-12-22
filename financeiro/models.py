@@ -70,6 +70,14 @@ class Cobranca(models.Model):
     asaas_pagamento_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
     asaas_parcelamento_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
     boleto_url = models.URLField(max_length=500, blank=True, editable=False)
+    # Quem pagou e como (preenchidos quando o pagamento vem do link, do boleto ou da pré-matrícula)
+    pagador_nome = models.CharField(max_length=150, blank=True, editable=False)
+    pagador_documento = models.CharField(max_length=18, blank=True, editable=False)
+    pagamento_detalhe = models.CharField(max_length=200, blank=True, editable=False)
+    nota_fiscal = models.FileField(
+        "Nota fiscal", upload_to="notas_fiscais/%Y/", blank=True,
+        validators=[FileExtensionValidator(["pdf", "xml", "jpg", "jpeg", "png"])],
+        help_text="Nota emitida no portal da prefeitura ou no seu sistema fiscal, para enviar à família se pedir.")
     criado_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -171,7 +179,8 @@ class Cobranca(models.Model):
 
     # ---------- operações ----------
     @transaction.atomic
-    def registrar_pagamento(self, data, forma, desconto=None, multa=None, juros=None, observacoes=None):
+    def registrar_pagamento(self, data, forma, desconto=None, multa=None, juros=None, observacoes=None,
+                            pagador_nome="", pagador_documento="", detalhe=""):
         if not self.aberta:
             raise ValueError("Só é possível receber cobranças em aberto.")
         if desconto is not None:
@@ -185,6 +194,7 @@ class Cobranca(models.Model):
         self.valor_pago = self.valor_liquido + self.multa + self.juros
         if observacoes:
             self.observacoes = observacoes
+        self.pagador_nome, self.pagador_documento, self.pagamento_detalhe = pagador_nome, pagador_documento, detalhe
         self.save()
         if self.tipo == self.Tipo.TAXA_MATRICULA:
             Matricula.objects.filter(pk=self.matricula_id).update(taxa_paga=True)
@@ -200,6 +210,7 @@ class Cobranca(models.Model):
         self.forma_pagamento = ""
         self.multa = self.juros = Decimal("0.00")
         self.valor_pago = None
+        self.pagador_nome = self.pagador_documento = self.pagamento_detalhe = ""
         self.save()
         if self.tipo == self.Tipo.TAXA_MATRICULA:
             Matricula.objects.filter(pk=self.matricula_id).update(taxa_paga=False)
@@ -302,6 +313,10 @@ class LinkPagamento(models.Model):
                                 validators=[MinValueValidator(Decimal("0.01"))])
     pagador_nome = models.CharField("Nome de quem vai pagar", max_length=120, blank=True)
     pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
+    pagador_documento = models.CharField(max_length=18, blank=True)
+    # Pedido de pré-matrícula cuja taxa este link paga
+    solicitacao = models.ForeignKey("pre_matriculas.SolicitacaoPreMatricula", null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="links_pagamento")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ABERTO)
     # Mensalidade (ou outra cobrança do Financeiro) que este link paga; multa e juros valem para o dia em que o link foi gerado
     cobranca = models.ForeignKey("Cobranca", null=True, blank=True, on_delete=models.SET_NULL,

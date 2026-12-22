@@ -15,10 +15,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from alunos.utils import filtrar_por_nome
-from core.mixins import staff_required
+from core.mixins import staff_required, superuser_required
 from matriculas.models import Matricula
 
-from .forms import CobrancaForm, DespesaForm, GerarMensalidadesForm, LinkPagamentoForm, PagamentoForm
+from .forms import NotaFiscalForm, CobrancaForm, DespesaForm, GerarMensalidadesForm, LinkPagamentoForm, PagamentoForm
 from . import asaas, links
 from .models import LIQUIDO, CategoriaDespesa, Cobranca, Despesa, LinkPagamento
 
@@ -191,7 +191,7 @@ def cobranca_recibo(request, pk):
         messages.error(request, "O recibo só existe depois que o pagamento é registrado.")
         return redirect("cobranca_detail", pk=c.pk)
     return render(request, "financeiro/recibo.html", {
-        "c": c, "m": c.matricula, "pagador": c.matricula.aluno.contratante,
+        "c": c, "m": c.matricula, "pagador": c.pagador_nome and {"nome": c.pagador_nome, "cpf": c.pagador_documento} or c.matricula.aluno.contratante,
     })
 
 
@@ -617,3 +617,64 @@ def carne_pdf(request, parcelamento):
     resposta = HttpResponse(pdf, content_type="application/pdf")
     resposta["Content-Disposition"] = 'inline; filename="carne-margaret-school.pdf"'
     return resposta
+
+
+# ---------- nota fiscal e comprovante para a família ----------
+
+@staff_required
+@require_POST
+def cobranca_nota_fiscal(request, pk):
+    c = get_object_or_404(C, pk=pk)
+    if request.POST.get("remover"):
+        if c.nota_fiscal:
+            c.nota_fiscal.delete(save=False)
+            c.nota_fiscal = ""
+            c.save(update_fields=["nota_fiscal"])
+            messages.success(request, "Nota fiscal removida.")
+        return redirect("cobranca_detail", pk=pk)
+    form = NotaFiscalForm(request.POST, request.FILES, instance=c)
+    if form.is_valid() and request.FILES.get("nota_fiscal"):
+        form.save()
+        messages.success(request, "Nota fiscal guardada. Use \"Enviar comprovante por e-mail\" se a família pedir.")
+    else:
+        messages.error(request, "Escolha um arquivo PDF, XML, JPG ou PNG de até 5 MB.")
+    return redirect("cobranca_detail", pk=pk)
+
+
+@staff_required
+@require_POST
+def cobranca_enviar_comprovante(request, pk):
+    """Manda ao responsável o comprovante do pagamento (e a nota fiscal anexada, se houver)."""
+    c = get_object_or_404(C.objects.select_related("matricula__aluno", "matricula__turma"), pk=pk)
+    if not c.paga:
+        messages.error(request, "Só cobranças pagas têm comprovante.")
+        return redirect("cobranca_detail", pk=pk)
+    ok, detalhe = links.enviar_comprovante(c)
+    (messages.success if ok else messages.error)(request, f"Comprovante enviado para {detalhe}." if ok else detalhe)
+    return redirect("cobranca_detail", pk=pk)
+
+
+# ---------- zerar o financeiro (só administrador) ----------
+
+CONFIRMACAO_ZERAR = "ZERAR FINANCEIRO"
+
+
+@superuser_required
+def financeiro_zerar(request):
+    """Apaga todas as cobranças, despesas e links de pagamento. Pede para digitar uma frase e não tem volta."""
+    contagem = {"cobrancas": C.objects.count(), "despesas": Despesa.objects.count(), "links": LinkPagamento.objects.count(),
+                "boletos": C.objects.exclude(asaas_pagamento_id="").count()}
+    if request.method == "POST":
+        if request.POST.get("confirmacao", "").strip() != CONFIRMACAO_ZERAR:
+            messages.error(request, f"Para confirmar, digite exatamente: {CONFIRMACAO_ZERAR}")
+        else:
+            with transaction.atomic():
+                LinkPagamento.objects.all().delete()
+                C.objects.all().delete()
+                Despesa.objects.all().delete()
+                Matricula.objects.filter(taxa_paga=True).update(taxa_paga=False)
+            log.warning("Financeiro zerado por %s: %s", request.user, contagem)
+            messages.success(request, f"Financeiro zerado: {contagem['cobrancas']} cobranças, {contagem['despesas']} despesas "
+                                      f"e {contagem['links']} links de pagamento apagados.")
+            return redirect("financeiro_painel")
+    return render(request, "financeiro/zerar.html", {"n": contagem, "frase": CONFIRMACAO_ZERAR, "aba": ""})

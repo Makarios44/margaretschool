@@ -93,6 +93,7 @@ def link_da_cobranca(cobranca, usuario=None):
     return LinkPagamento.objects.create(
         cobranca=cobranca, descricao=f"{cobranca.descricao} — {cobranca.matricula.aluno.nome}"[:120], valor=valor,
         multa=multa, juros=juros, pagador_nome=resp.nome if resp else "", pagador_email=resp.email if resp else "",
+        pagador_documento=(resp.cpf if resp else "")[:18],
         aceita_cartao=True, criado_por=usuario if getattr(usuario, "pk", None) else None)
 
 
@@ -145,7 +146,7 @@ def enviar_em_lote(cobrancas, base_url, usuario=None):
     return r
 
 
-def baixar_cobranca(link, cartao):
+def baixar_cobranca(link, cartao, order_id=""):
     """Chamado pelo webhook quando o link de uma cobrança é pago: registra o pagamento no Financeiro.
     Devolve False se a cobrança já não estava em aberto (pagamento em duplicidade ou cobrança cancelada)."""
     c = link.cobranca
@@ -155,5 +156,70 @@ def baixar_cobranca(link, cartao):
     if not c.aberta:
         return False
     c.registrar_pagamento(timezone.localdate(), Cobranca.Forma.CARTAO if cartao else Cobranca.Forma.PIX,
-                          multa=link.multa, juros=link.juros, observacoes="Pago pelo link de pagamento.")
+                          multa=link.multa, juros=link.juros, observacoes="Pago pelo link de pagamento.",
+                          pagador_nome=link.pagador_nome, pagador_documento=link.pagador_documento,
+                          detalhe=f"Link de pagamento {link.referencia} · order Mercado Pago {order_id}")
     return True
+
+
+# ---------- taxa de matrícula das pré-matrículas ----------
+
+def link_da_solicitacao(solicitacao, usuario=None):
+    """Link aberto que cobra a taxa de matrícula do pedido (PIX, cartão de crédito e débito)."""
+    existente = solicitacao.links_pagamento.filter(status=LinkPagamento.Status.ABERTO, valor=solicitacao.taxa_valor).first()
+    if existente:
+        return existente
+    solicitacao.links_pagamento.filter(status=LinkPagamento.Status.ABERTO).update(status=LinkPagamento.Status.CANCELADO)
+    return LinkPagamento.objects.create(
+        solicitacao=solicitacao, valor=solicitacao.taxa_valor, aceita_cartao=True,
+        descricao=f"Taxa de matrícula {solicitacao.link.ano_letivo.ano} — {solicitacao.nome_crianca}"[:120],
+        pagador_nome=solicitacao.nome_responsavel, pagador_email=solicitacao.email,
+        pagador_documento=solicitacao.cpf_responsavel[:18], criado_por=usuario if getattr(usuario, "pk", None) else None)
+
+
+def baixar_solicitacao(link, request, forma, order_id):
+    """Chamado pelo webhook quando o link de um pedido é pago: marca a taxa do pedido como paga e avisa."""
+    from pre_matriculas.avisos import avisar_pagamento_recebido
+    from pre_matriculas.models import SolicitacaoPreMatricula as S
+    s = link.solicitacao
+    if s is None or s.pagamento_status == S.Pagamento.PAGO:
+        return
+    reserva_vencida = s.aceita and not s.reserva_ativa
+    s.pagamento_status, s.pago_em, s.pagamento_forma = S.Pagamento.PAGO, timezone.now(), f"mercadopago-{forma}"
+    s.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma"])
+    avisar_pagamento_recebido(s, request, reserva_vencida)
+
+
+def enviar_comprovante(cobranca):
+    """E-mail ao responsável com os dados do pagamento e, se existir, a nota fiscal em anexo. Devolve (ok, destino_ou_motivo)."""
+    aluno = cobranca.matricula.aluno
+    resp = responsavel_com_email(aluno)
+    if resp is None:
+        return False, f"{aluno.nome} não tem responsável com e-mail cadastrado."
+    escola = settings.ESCOLA["nome"]
+    valor = f"R$ {cobranca.valor_pago:.2f}".replace(".", ",")
+    pagou = cobranca.pagador_nome or resp.nome
+    linhas = [("Aluno", aluno.nome), ("Referente a", cobranca.descricao), ("Valor pago", valor),
+              ("Data", cobranca.data_pagamento.strftime("%d/%m/%Y")), ("Forma", cobranca.get_forma_pagamento_display()),
+              ("Pago por", pagou), ("Recibo nº", cobranca.recibo_numero)]
+    anexos = []
+    if cobranca.nota_fiscal:
+        try:
+            with cobranca.nota_fiscal.open("rb") as arquivo:
+                nome = cobranca.nota_fiscal.name.rsplit("/", 1)[-1]
+                tipo = "application/pdf" if nome.lower().endswith(".pdf") else "application/octet-stream"
+                anexos.append((nome, arquivo.read(), tipo))
+        except OSError:
+            log.exception("Não foi possível abrir a nota fiscal da cobrança %s", cobranca.pk)
+    texto = (f"Olá, {resp.nome}!\n\nConfirmamos o pagamento abaixo.\n\n" + "\n".join(f"{k}: {v}" for k, v in linhas)
+             + ("\n\nA nota fiscal segue em anexo." if anexos else "") + f"\n\nObrigado!\n{escola}")
+    tabela = "".join(f"<tr><td style='padding:2px 12px 2px 0;color:#666'>{escape(k)}</td><td><strong>{escape(str(v))}</strong></td></tr>"
+                     for k, v in linhas)
+    html = (f"<p>Olá, <strong>{escape(resp.nome)}</strong>!</p><p>Confirmamos o pagamento abaixo.</p><table>{tabela}</table>"
+            + ("<p>A nota fiscal segue em anexo.</p>" if anexos else "") + f'<p style="color:#666">Obrigado!<br>{escape(escola)}</p>')
+    try:
+        enviar(f"Comprovante de pagamento – {escola}", texto, html, [resp.email], anexos=anexos)
+    except Exception:
+        log.exception("Falha ao enviar o comprovante da cobrança %s", cobranca.pk)
+        return False, "Não foi possível enviar o e-mail agora. Tente de novo em instantes."
+    return True, resp.email

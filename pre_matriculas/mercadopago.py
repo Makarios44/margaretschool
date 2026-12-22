@@ -202,7 +202,7 @@ def webhook(request):
     if order.get("status") != "processed":  # action_required, expired, canceled, failed...: nada a fazer
         return HttpResponse("ignorado")
     if str(order.get("external_reference", "")).startswith("LP-"):
-        return _baixa_link_pagamento(order, id_order)
+        return _baixa_link_pagamento(order, id_order, request)
     solicitacao = S.objects.select_related("link__ano_letivo", "turma_desejada").filter(
         cobranca_id__iexact=str(order.get("id", ""))).first()
     if solicitacao is None or order.get("external_reference") != solicitacao.protocolo:
@@ -226,7 +226,7 @@ def webhook(request):
     return HttpResponse("ok")
 
 
-def _baixa_link_pagamento(order, id_order):
+def _baixa_link_pagamento(order, id_order, request):
     """Order de um link de pagamento avulso (financeiro.LinkPagamento), por PIX ou cartão: confere e dá a baixa."""
     from django.db.models import Q
 
@@ -252,7 +252,7 @@ def _baixa_link_pagamento(order, id_order):
         log.error("Order %s processada com valor menor que o link %s", id_order, link.pk)
         return HttpResponse("valor divergente")
     from financeiro import links as financeiro_links
-    if not financeiro_links.baixar_cobranca(link, cartao):  # a mensalidade já estava paga ou foi cancelada
+    if not financeiro_links.baixar_cobranca(link, cartao, id_):  # a mensalidade já estava paga ou foi cancelada
         _avisar_direcao(f"Pagamento recebido para cobrança já fechada – {link.descricao}",
                         f"O link '{link.descricao}' foi pago por {forma} (order {id_}), mas a cobrança no Financeiro "
                         f"não está mais em aberto. Confira e, se for o caso, devolva o valor pelo painel do Mercado Pago.\n")
@@ -262,6 +262,8 @@ def _baixa_link_pagamento(order, id_order):
     link.pago_order_id = id_
     link.pago_forma = forma
     link.save(update_fields=["status", "pago_em", "valor_pago", "pago_order_id", "pago_forma"])
+    if link.solicitacao_id:  # taxa de matrícula de um pedido: a baixa é do pedido; o Financeiro recebe quando a matrícula for criada
+        financeiro_links.baixar_solicitacao(link, request, "cartao" if cartao else "pix", id_)
     _avisar_direcao(f"Pagamento recebido – {link.descricao}",
                     f"Pagamento recebido pelo link avulso.\n\n{link.descricao}\nForma: {forma}\n"
                     f"Valor pago: R$ {pago:.2f}\nPagador: {link.pagador_nome or 'não informado'}\n")

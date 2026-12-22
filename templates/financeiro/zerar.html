@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Zerar financeiro | Margaret School{% endblock %}
+{% block content %}
+<section class="container py-4" style="max-width:720px">
+  <h1 class="page-title">Zerar o financeiro</h1>
+  <div class="panel">
+    <div class="alert alert-danger" role="alert"><strong>Isto apaga de vez e não tem volta.</strong> Serão apagados:
+      <ul class="mb-0 mt-2">
+        <li>{{ n.cobrancas }} cobrança{{ n.cobrancas|pluralize }} (mensalidades, taxas e avulsas, pagas ou não, com recibos e notas fiscais anexadas)</li>
+        <li>{{ n.despesas }} despesa{{ n.despesas|pluralize }}</li>
+        <li>{{ n.links }} link{{ n.links|pluralize }} de pagamento</li>
+      </ul>
+    </div>
+    <p>Ficam como estão: alunos, matrículas, turmas, pré-matrículas, categorias de despesa e as configurações da escola. As matrículas voltam a constar com a taxa "não paga".</p>
+    {% if n.boletos %}<p class="text-danger">{{ n.boletos }} cobrança{{ n.boletos|pluralize }} {{ n.boletos|pluralize:"tem,têm" }} boleto de carnê no Asaas: estes boletos <strong>não</strong> são cancelados no Asaas por esta tela.</p>{% endif %}
+    <form method="post">{% csrf_token %}
+      <label class="form-label" for="confirmacao">Para confirmar, digite <code>{{ frase }}</code></label>
+      <input class="form-control mb-3" id="confirmacao" name="confirmacao" autocomplete="off" required>
+      <button class="btn btn-danger" type="submit">Apagar todo o financeiro</button>
+      <a class="btn btn-outline-secondary" href="{% url 'financeiro_painel' %}">Cancelar</a>
+    </form>
+  </div>
+</section>
+{% endblock %}

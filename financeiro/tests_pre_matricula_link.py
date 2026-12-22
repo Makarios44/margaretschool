@@ -1,0 +1,132 @@
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from administracao.models import ConfiguracaoEscola
+from alunos.models import Aluno
+from matriculas.models import AnoLetivo, Matricula, Turma
+from pre_matriculas import mercadopago
+from pre_matriculas.models import LinkPreMatricula, SolicitacaoPreMatricula
+from pre_matriculas.tests_mercadopago import COPIA, MP, ORDER, falso_mp
+from pre_matriculas.tests_vagas_taxa import dados
+
+from .models import Cobranca, Despesa, CategoriaDespesa, LinkPagamento
+
+SEGREDO = MP["MERCADOPAGO_WEBHOOK_SECRET"]
+ORDER_LINK = "ORD01LINKDOPEDIDO000000000"
+
+
+def falso_link(metodo, caminho, **kw):
+    if caminho == "/v1/orders" and kw["json"]["external_reference"].startswith("LP-"):
+        if "config" in kw["json"]:
+            return {"id": "ORD01CARTAODOPEDIDO00000", "status": "created", "checkout_url": "https://mp.example/checkout"}
+        return {"id": ORDER_LINK, "status": "action_required", "transactions": {"payments": [{"payment_method": {
+            "id": "pix", "qr_code": COPIA, "ticket_url": "https://mp.example/t"}}]}}
+    return falso_mp(metodo, caminho, **kw)
+
+
+@override_settings(**MP)
+class LinkDePreMatriculaTests(TestCase):
+    def setUp(self):
+        self.ano = AnoLetivo.objects.create(ano=2027, atual=True)
+        self.turma = Turma.objects.create(nome="Jardim I", ano_letivo=self.ano, turno="manha", vagas=3)
+        ConfiguracaoEscola.objects.create(taxa_matricula_online=Decimal("150"))
+        self.staff = get_user_model().objects.create_user("sec", password="x", is_staff=True)
+        link = LinkPreMatricula.objects.create(ano_letivo=self.ano, origem="site")
+        self.client.post(reverse("pre_matricula_publica", args=[link.token]), dados(self.turma))
+        self.s = SolicitacaoPreMatricula.objects.get()
+        self.url = reverse("pre_matricula_analisar", args=[self.s.pk])
+        self.client.force_login(self.staff)
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_link):
+            self.client.post(self.url, {"acao": "aceitar"})
+
+    def acao(self, nome):
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=falso_link):
+            return self.client.post(self.url, {"acao": nome}, follow=True)
+
+    def pagar_link(self, order=ORDER_LINK, valor="150.00"):
+        link = LinkPagamento.objects.get(solicitacao=self.s)
+        ts = "1704908010"
+        v1 = hmac.new(SEGREDO.encode(), f"id:{order.lower()};request-id:r;ts:{ts};".encode(), hashlib.sha256).hexdigest()
+
+        def api(metodo, caminho, **kw):
+            return {"id": order, "status": "processed", "total_paid_amount": valor, "external_reference": link.referencia}
+        c = Client = self.client_class()
+        with mock.patch.object(mercadopago, "_requisitar", side_effect=api):
+            return c.post(f"/webhooks/mercadopago/?data.id={order}&type=order",
+                          json.dumps({"type": "order", "action": "order.processed", "data": {"id": order}}),
+                          content_type="application/json", HTTP_X_SIGNATURE=f"ts={ts},v1={v1}", HTTP_X_REQUEST_ID="r")
+
+    def test_gera_link_com_dados_do_pedido(self):
+        r = self.acao("gerar_link_pagamento")
+        link = LinkPagamento.objects.get(solicitacao=self.s)
+        self.assertEqual((link.valor, link.pagador_nome, link.aceita_cartao), (self.s.taxa_valor, self.s.nome_responsavel, True))
+        self.assertContains(r, reverse("link_pagamento_publico", args=[link.token]))
+        self.acao("gerar_link_pagamento")  # não duplica
+        self.assertEqual(LinkPagamento.objects.filter(solicitacao=self.s).count(), 1)
+
+    def test_envia_link_por_email(self):
+        mail.outbox.clear()
+        self.acao("enviar_link_pagamento")
+        self.assertTrue(any("taxa de matrícula" in m.subject and m.to == [self.s.email] for m in mail.outbox))
+
+    def test_pagamento_do_link_marca_o_pedido_como_pago(self):
+        self.acao("gerar_link_pagamento")
+        self.assertEqual(self.pagar_link().status_code, 200)
+        self.s.refresh_from_db()
+        self.assertEqual((self.s.pagamento_status, self.s.pagamento_forma), ("pago", "mercadopago-pix"))
+        self.assertIsNotNone(self.s.pago_em)
+
+    def test_aprovar_pedido_pago_cria_cobranca_paga_com_quem_pagou(self):
+        self.acao("gerar_link_pagamento")
+        self.pagar_link()
+        corpo = {"turma": self.turma.pk, "mensalidade": "600", "taxa_matricula": "0", "dia_vencimento": "10", "tipo": "nova"}
+        self.client.post(self.url, corpo)
+        c = Cobranca.objects.get(tipo=Cobranca.Tipo.TAXA_MATRICULA)
+        self.assertTrue(c.paga)
+        self.assertEqual((c.valor_pago, c.forma_pagamento, c.pagador_nome), (self.s.taxa_valor, "pix", self.s.nome_responsavel))
+        self.assertIn(self.s.protocolo, c.pagamento_detalhe)
+        self.assertTrue(Matricula.objects.get().taxa_paga)
+        recibo = self.client.get(reverse("cobranca_recibo", args=[c.pk]))
+        self.assertContains(recibo, self.s.nome_responsavel)
+
+    def test_nota_fiscal_e_comprovante_por_email(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.acao("gerar_link_pagamento")
+        self.pagar_link()
+        self.client.post(self.url, {"turma": self.turma.pk, "mensalidade": "600", "taxa_matricula": "0",
+                                    "dia_vencimento": "10", "tipo": "nova"})
+        c = Cobranca.objects.get(tipo=Cobranca.Tipo.TAXA_MATRICULA)
+        arq = SimpleUploadedFile("nf.pdf", b"%PDF-1.4 teste", content_type="application/pdf")
+        with override_settings(MEDIA_ROOT="/tmp/media-teste"):
+            self.client.post(reverse("cobranca_nota_fiscal", args=[c.pk]), {"nota_fiscal": arq})
+            c.refresh_from_db()
+            self.assertTrue(c.nota_fiscal)
+            mail.outbox.clear()
+            self.client.post(reverse("cobranca_enviar_comprovante", args=[c.pk]))
+        enviados = [m for m in mail.outbox if "Comprovante" in m.subject]
+        self.assertEqual(len(enviados), 1)
+        self.assertEqual(len(enviados[0].attachments), 1)
+
+    def test_zerar_financeiro_so_superusuario_e_exige_frase(self):
+        cat = CategoriaDespesa.objects.create(nome="Luz")
+        Despesa.objects.create(descricao="Conta", categoria=cat, valor=Decimal("10"), data="2026-01-01")
+        self.acao("gerar_link_pagamento")
+        url = reverse("financeiro_zerar")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        root = get_user_model().objects.create_superuser("root", "r@example.com", "x")
+        self.client.force_login(root)
+        self.assertContains(self.client.get(url), "ZERAR FINANCEIRO")
+        self.client.post(url, {"confirmacao": "zerar"})
+        self.assertTrue(Despesa.objects.exists())
+        self.client.post(url, {"confirmacao": "ZERAR FINANCEIRO"})
+        self.assertFalse(Despesa.objects.exists() or LinkPagamento.objects.exists() or Cobranca.objects.exists())
+        self.assertTrue(CategoriaDespesa.objects.exists())
+        self.assertTrue(SolicitacaoPreMatricula.objects.exists())

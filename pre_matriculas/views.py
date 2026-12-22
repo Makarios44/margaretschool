@@ -23,11 +23,12 @@ from matriculas.models import Turma
 
 from . import mercadopago, pix, vagas
 from .arquivos import salvar_documentos
-from .avisos import avisar_aceite, cobrar_documentos, confirmar_para_familia, notificar_solicitacao
+from .avisos import avisar_aceite, cobrar_documentos, confirmar_para_familia, enviar_link_taxa, notificar_solicitacao
 from .forms import AprovarPreMatriculaForm, DocumentosForm, SolicitacaoPreMatriculaForm
 from .models import DocumentoPreMatricula, LinkPreMatricula, SolicitacaoPreMatricula
 
 Status = SolicitacaoPreMatricula.Status
+Pag = SolicitacaoPreMatricula.Pagamento
 
 
 def _url_publica(request, link):
@@ -337,6 +338,26 @@ def _atualizar_cadastro(aluno, s):
             telefone=s.contato_emergencia_telefone, autorizado_buscar=s.contato_pode_buscar)
 
 
+FORMAS_FINANCEIRO = {"mercadopago-pix": Cobranca.Forma.PIX, "mercadopago-cartao": Cobranca.Forma.CARTAO,
+                     "pix": Cobranca.Forma.PIX}
+
+
+def _lancar_taxa_paga(matricula, solicitacao):
+    """Cria a cobrança da taxa já paga online e a registra como recebida, com quem pagou e como."""
+    quando = timezone.localtime(solicitacao.pago_em).date() if solicitacao.pago_em else date.today()
+    forma = FORMAS_FINANCEIRO.get(solicitacao.pagamento_forma, Cobranca.Forma.PIX)
+    matricula.taxa_matricula = solicitacao.taxa_valor
+    matricula.save(update_fields=["taxa_matricula"])
+    c = Cobranca.objects.create(
+        matricula=matricula, tipo=Cobranca.Tipo.TAXA_MATRICULA, descricao="Taxa de matrícula", vencimento=quando,
+        valor=solicitacao.taxa_valor, observacoes=f"Paga pelo site na pré-matrícula {solicitacao.protocolo}.")
+    c.registrar_pagamento(
+        quando, forma, multa=Decimal("0.00"), juros=Decimal("0.00"), observacoes=c.observacoes,
+        pagador_nome=solicitacao.nome_responsavel, pagador_documento=solicitacao.cpf_responsavel,
+        detalhe=f"Pré-matrícula {solicitacao.protocolo} · {solicitacao.pagamento_forma or 'confirmada pela secretaria'}"
+                + (f" · order Mercado Pago {solicitacao.cobranca_id}" if solicitacao.cobranca_id else ""))
+
+
 def _efetivar(solicitacao, d, existente):
     """Cria (numa transação) aluno, responsável, contato, matrícula e a cobrança da taxa."""
     ano = solicitacao.link.ano_letivo
@@ -371,7 +392,9 @@ def _efetivar(solicitacao, d, existente):
         mensalidade=d["mensalidade"], dia_vencimento=d["dia_vencimento"],
         observacoes=f"Criada a partir da pré-matrícula #{solicitacao.pk}.",
     )
-    if d["taxa_matricula"] > Decimal("0.00"):
+    if solicitacao.pagamento_status == Pag.PAGO and solicitacao.taxa_valor > Decimal("0.00"):
+        _lancar_taxa_paga(matricula, solicitacao)  # a taxa já foi paga pelo site: entra no Financeiro como recebida
+    elif d["taxa_matricula"] > Decimal("0.00"):
         Cobranca.objects.create(
             matricula=matricula, tipo=Cobranca.Tipo.TAXA_MATRICULA, descricao="Taxa de matrícula",
             vencimento=date.today(), valor=d["taxa_matricula"],
@@ -480,6 +503,20 @@ def analisar_solicitacao(request, pk):
         solicitacao.save(update_fields=["pagamento_status", "pago_em", "pagamento_forma", "taxa_valor", "reserva_expira_em"])
         messages.success(request, aviso)
         return redirect("pre_matricula_analisar", pk=pk)
+    if acao in ("gerar_link_pagamento", "enviar_link_pagamento") and em_andamento and solicitacao.aceita and solicitacao.taxa_em_aberto:
+        from financeiro import links
+        base = f"{request.scheme}://{request.get_host()}"
+        link = links.link_da_solicitacao(solicitacao, request.user)
+        links.preparar_link(link, base)
+        if acao == "enviar_link_pagamento":
+            if solicitacao.email:
+                enviar_link_taxa(solicitacao, links.url_publica(link, base))
+                messages.success(request, f"Link de pagamento enviado para {solicitacao.email}.")
+            else:
+                messages.warning(request, "A família não informou e-mail. Copie o link e envie por WhatsApp.")
+        else:
+            messages.success(request, "Link de pagamento pronto: copie o endereço abaixo e envie para a família.")
+        return redirect("pre_matricula_analisar", pk=pk)
     if acao == "rejeitar":
         solicitacao.status = Status.REJEITADA
         solicitacao.observacoes_secretaria = request.POST.get("observacoes_secretaria", "")
@@ -532,7 +569,9 @@ def analisar_solicitacao(request, pk):
                      "mensalidade": configuracao.mensalidade_sugerida(solicitacao.turma_desejada) or "0.00", "taxa_matricula": "0.00",
                      "tipo": "rematricula" if rematricula else "nova", "usar_aluno_existente": rematricula},
         )
+    link_pag = solicitacao.links_pagamento.filter(status="aberto").first() if solicitacao.taxa_em_aberto else None
     return render(request, "pre_matriculas/analisar.html", {
         "solicitacao": solicitacao, "form": form, "existente": existente, "somente_leitura": False,
-        "rematricula": rematricula,
+        "rematricula": rematricula, "link_pagamento": link_pag,
+        "link_pagamento_url": request.build_absolute_uri(reverse("link_pagamento_publico", args=[link_pag.token])) if link_pag else "",
     })

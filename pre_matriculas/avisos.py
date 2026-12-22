@@ -137,6 +137,24 @@ def avisar_aceite(solicitacao, request=None):
     avisar([solicitacao.email], f"Pedido aceito – {escola}", texto, html)
 
 
+def enviar_link_taxa(solicitacao, url):
+    """A secretaria manda à família o link para pagar a taxa de matrícula (PIX, cartão de crédito ou débito)."""
+    escola = settings.ESCOLA["nome"]
+    nome = solicitacao.nome_responsavel.split()[0]
+    valor = _valor(solicitacao)
+    texto = (f"Olá, {nome}!\n\nSegue o link para pagar a taxa de matrícula de {solicitacao.nome_crianca} "
+             f"(pedido {solicitacao.protocolo}), no valor de {valor}.\nVocê pode pagar por PIX, cartão de crédito ou débito:\n{url}\n\n"
+             f"Se já pagou, desconsidere este e-mail.\n\n{escola}")
+    html = (f"<p>Olá, <strong>{_e(nome)}</strong>!</p>"
+            f"<p>Segue o link para pagar a <strong>taxa de matrícula de {_e(solicitacao.nome_crianca)}</strong> "
+            f"(pedido {solicitacao.protocolo}), no valor de <strong>{valor}</strong>.</p>"
+            f'<p><a href="{url}" style="background:#01C058;color:#fff;padding:12px 20px;border-radius:10px;'
+            f'text-decoration:none;font-weight:bold">Pagar a taxa</a></p>'
+            f"<p>Você pode pagar por PIX, cartão de crédito ou débito.</p>"
+            f'<p style="color:#666">Se já pagou, desconsidere este e-mail.<br>{_e(escola)}</p>')
+    avisar([solicitacao.email], f"Link para pagar a taxa de matrícula – {escola}", texto, html)
+
+
 def cobrar_documentos(solicitacao, request=None):
     """A secretaria cobra, por e-mail, os documentos que faltam."""
     escola = settings.ESCOLA["nome"]

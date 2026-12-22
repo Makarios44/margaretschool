@@ -50,7 +50,18 @@
             <dt>Data</dt><dd>{{ c.data_pagamento|date:"d/m/Y" }}</dd>
             <dt>Forma</dt><dd>{{ c.get_forma_pagamento_display }}</dd>
             <dt>Recibo nº</dt><dd>{{ c.recibo_numero }}</dd>
+            {% if c.pagador_nome %}<dt>Pago por</dt><dd>{{ c.pagador_nome }}{% if c.pagador_documento %} · CPF/CNPJ {{ c.pagador_documento }}{% endif %}</dd>{% endif %}
+            {% if c.pagamento_detalhe %}<dt>Origem</dt><dd>{{ c.pagamento_detalhe }}</dd>{% endif %}
+            <dt>Nota fiscal</dt><dd>{% if c.nota_fiscal %}<a href="{{ c.nota_fiscal.url }}" target="_blank" rel="noopener">abrir arquivo</a>{% else %}não anexada{% endif %}</dd>
           </dl>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <form method="post" action="{% url 'cobranca_nota_fiscal' c.pk %}" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}
+              <input class="form-control form-control-sm" style="max-width:260px" type="file" name="nota_fiscal" accept=".pdf,.xml,.jpg,.jpeg,.png" aria-label="Arquivo da nota fiscal">
+              <button class="btn btn-outline-primary btn-sm" type="submit">{% if c.nota_fiscal %}Trocar nota fiscal{% else %}Anexar nota fiscal{% endif %}</button>
+              {% if c.nota_fiscal %}<button class="btn btn-outline-danger btn-sm" type="submit" name="remover" value="1">Remover</button>{% endif %}
+            </form>
+            <form method="post" action="{% url 'cobranca_enviar_comprovante' c.pk %}">{% csrf_token %}<button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar comprovante por e-mail</button></form>
+          </div>
           <form method="post" action="{% url 'cobranca_estornar' c.pk %}" onsubmit="return confirm('Estornar este pagamento? A cobrança voltará para em aberto.');">
             {% csrf_token %}
             <button class="btn btn-outline-danger btn-sm" type="submit">Estornar pagamento</button>

@@ -13,12 +13,14 @@ from django.utils.http import urlsafe_base64_encode
 log = logging.getLogger(__name__)
 
 
-def enviar(assunto, texto, html, destinatarios, responder_para=None):
-    """Envia um e-mail de texto + HTML. Devolve True se o backend aceitou."""
+def enviar(assunto, texto, html, destinatarios, responder_para=None, anexos=None):
+    """Envia um e-mail de texto + HTML (anexos: lista de (nome, bytes, tipo)). Devolve True se o backend aceitou."""
     msg = EmailMultiAlternatives(assunto, texto, settings.DEFAULT_FROM_EMAIL, list(destinatarios),
                                  reply_to=[responder_para] if responder_para else None)
     if html:
         msg.attach_alternative(html, "text/html")
+    for nome, conteudo, tipo in anexos or []:
+        msg.attach(nome, conteudo, tipo)
     return msg.send() > 0
 
 

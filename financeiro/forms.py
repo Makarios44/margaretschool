@@ -151,3 +151,15 @@ class LinkPagamentoForm(BootstrapFormMixin, forms.ModelForm):
         elif d.get("max_parcelas") and d.get("parcelas_sem_juros") and d["parcelas_sem_juros"] > d["max_parcelas"]:
             self.add_error("parcelas_sem_juros", "Não pode passar do número máximo de parcelas.")
         return d
+
+
+class NotaFiscalForm(forms.ModelForm):
+    class Meta:
+        model = Cobranca
+        fields = ["nota_fiscal"]
+
+    def clean_nota_fiscal(self):
+        arquivo = self.cleaned_data.get("nota_fiscal")
+        if arquivo and hasattr(arquivo, "size") and arquivo.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("O arquivo passa de 5 MB.")
+        return arquivo

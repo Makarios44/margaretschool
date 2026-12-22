@@ -181,5 +181,8 @@ def webhook(request):
         quando = date.fromisoformat(pagamento.get("paymentDate") or pagamento.get("clientPaymentDate") or "")
     except ValueError:
         quando = timezone.localdate()
-    c.registrar_pagamento(quando, Cobranca.Forma.BOLETO, observacoes="Pago por boleto (carnê Asaas).")
+    resp = c.matricula.aluno.contratante
+    c.registrar_pagamento(quando, Cobranca.Forma.BOLETO, observacoes="Pago por boleto (carnê Asaas).",
+                          pagador_nome=resp.nome if resp else "", pagador_documento=(resp.cpf if resp else "")[:18],
+                          detalhe=f"Boleto Asaas {id_pagamento}")
     return HttpResponse("ok")
