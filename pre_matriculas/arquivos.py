@@ -75,12 +75,13 @@ def salvar_documentos(solicitacao, form):
     from .models import DocumentoPreMatricula
 
     salvos = 0
-    for tipo, arquivo in form.arquivos():
-        if solicitacao.documentos.filter(tipo=tipo).count() >= MAXIMO_POR_DOCUMENTO:
+    for chave, arquivo in form.arquivos():
+        tipo, rotulo = ("outro", chave.split(":", 1)[1]) if chave.startswith("outro:") else (chave, "")
+        if solicitacao.documentos.filter(tipo=tipo, rotulo=rotulo).count() >= MAXIMO_POR_DOCUMENTO:
             continue
         _, content_type = validar_arquivo(arquivo)
         DocumentoPreMatricula.objects.create(
-            solicitacao=solicitacao, tipo=tipo, arquivo=arquivo, nome_original=arquivo.name[:150],
+            solicitacao=solicitacao, tipo=tipo, rotulo=rotulo, arquivo=arquivo, nome_original=arquivo.name[:150],
             content_type=content_type, tamanho=arquivo.size)
         salvos += 1
     return salvos

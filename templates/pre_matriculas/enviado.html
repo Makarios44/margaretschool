@@ -14,7 +14,7 @@
     {% elif not solicitacao.aceita and solicitacao.status != "rejeitada" and solicitacao.status != "aprovada" %}
     <div class="alert alert-info text-start" role="status" id="analise">
       <strong>Seu pedido está em análise.</strong> A escola vai avaliar e avisar por e-mail
-      {% if solicitacao.taxa_valor > 0 %}e, se o pedido for aceito, enviar o link para pagar a taxa de matrícula (<strong>R$ {{ solicitacao.taxa_valor|floatformat:2 }}</strong>) e garantir a vaga{% endif %}.
+      {% if solicitacao.taxa_em_aberto %}e, se o pedido for aceito, enviar o link para pagar a taxa de matrícula (<strong>R$ {{ solicitacao.taxa_valor|floatformat:2 }}</strong>) e garantir a vaga{% endif %}.
       Guarde o número do pedido.
     </div>
     {% elif pagamento %}
@@ -46,16 +46,11 @@
       {% else %}
       <p class="mb-2"><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i> <strong>Todos os documentos foram recebidos.</strong> Obrigado!</p>
       {% endif %}
-      {% if documentos %}<p class="small text-secondary mb-2">Recebidos: {% for d in documentos %}{{ d.get_tipo_display }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+      {% if documentos %}<p class="small text-secondary mb-2">Recebidos: {% for d in documentos %}{{ d.titulo }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
       {% if faltando %}
       <form method="post" action="{% url 'pre_matricula_documentos' solicitacao.link.token %}" enctype="multipart/form-data" class="row g-3">{% csrf_token %}
         {% for e in docs_form.non_field_errors %}<div class="col-12"><div class="invalid-feedback d-block">{{ e }}</div></div>{% endfor %}
-        {% for valor, rotulo in faltando %}
-          {% if valor == "certidao" %}{% include "partials/field.html" with field=docs_form.doc_certidao col="col-12" %}
-          {% elif valor == "vacina" %}{% include "partials/field.html" with field=docs_form.doc_vacina col="col-12" %}
-          {% elif valor == "responsavel" %}{% include "partials/field.html" with field=docs_form.doc_responsavel col="col-12" %}
-          {% elif valor == "residencia" %}{% include "partials/field.html" with field=docs_form.doc_residencia col="col-12" %}{% endif %}
-        {% endfor %}
+        {% for campo in campos_docs %}{% include "partials/field.html" with field=campo col="col-12" %}{% endfor %}
         <div class="col-12"><button class="btn btn-primary" type="submit">Enviar documentos</button>
           <p class="form-text mb-0 mt-2">Guarde este link: você pode voltar aqui quando quiser para enviar o que falta. Também enviamos por e-mail.</p></div>
       </form>
@@ -66,7 +61,7 @@
       <h2 class="h5">O que acontece agora</h2>
       <ol class="mb-0">
         <li>A secretaria confere os dados.</li>
-        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para combinar os próximos passos{% if solicitacao.taxa_valor > 0 %} e combinar o pagamento da taxa{% endif %}.</li>
+        <li>Entramos em contato pelo telefone <strong>{{ solicitacao.telefone }}</strong> para combinar os próximos passos{% if solicitacao.taxa_em_aberto %} e combinar o pagamento da taxa{% endif %}.</li>
         <li>Depois da confirmação, a matrícula é efetivada.</li>
       </ol>
     </div>

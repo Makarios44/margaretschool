@@ -177,9 +177,22 @@ class DocumentosForm(BootstrapFormMixin, forms.Form):
 
     CAMPOS = {"doc_certidao": "certidao", "doc_vacina": "vacina", "doc_responsavel": "responsavel", "doc_residencia": "residencia"}
 
+    def __init__(self, *args, solicitacao=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.campos = dict(self.CAMPOS)  # nome do campo -> chave do documento ("certidao" ou "outro:Rótulo")
+        if solicitacao is not None:  # documentos extras pedidos pela secretaria
+            extras = [c for c in solicitacao.documentos_pedidos if c.startswith("outro:")]
+            for i, chave in enumerate(extras):
+                nome = f"doc_outro_{i}"
+                self.fields[nome] = CampoArquivos(label=chave.split(":", 1)[1])
+                self.campos[nome] = chave
+
     def arquivos(self):
-        """[(tipo, arquivo)] de tudo o que foi anexado."""
-        return [(tipo, a) for campo, tipo in self.CAMPOS.items() for a in self.cleaned_data.get(campo, [])]
+        """[(chave, arquivo)] de tudo o que foi anexado."""
+        return [(chave, a) for campo, chave in self.campos.items() for a in self.cleaned_data.get(campo, [])]
+
+    def campo_de(self, chave):
+        return next((self[nome] for nome, c in self.campos.items() if c == chave), None)
 
 
 class AprovarPreMatriculaForm(BootstrapFormMixin, forms.Form):

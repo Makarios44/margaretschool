@@ -134,7 +134,7 @@ class MensalidadeLinkTests(Base):
 
     def test_comando_agendado_envia_as_que_vencem_em_breve(self):
         self.mensalidade(dias=3)
-        longe = self.cobranca(dias_para_vencer=30, tipo="mensalidade", descricao="Mensalidade longe",
+        longe = self.cobranca(dias_para_vencer=45, tipo="mensalidade", descricao="Mensalidade longe",
                               competencia=None)
         with mock.patch.object(mercadopago, "_requisitar", side_effect=mercadopago.ErroApi(500, "x")):
             call_command("enviar_links_mensalidades", "--dias", "5")

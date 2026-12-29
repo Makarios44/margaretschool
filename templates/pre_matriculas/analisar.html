@@ -35,21 +35,45 @@
     </div>
 
     <div class="col-lg-6">
-        {% if not solicitacao.link.e_rematricula %}
+        {% if solicitacao.status != "rejeitada" %}
         <div class="panel mb-3" id="documentos">
-          <h2 class="panel-title">Documentos {% if solicitacao.status == "aprovada" %}{% elif solicitacao.documentos_faltando %}<span class="badge-alert">{{ solicitacao.documentos_faltando|length }} pendente{{ solicitacao.documentos_faltando|length|pluralize }}</span>{% else %}<span class="badge-ok">Completos</span>{% endif %}</h2>
+          <h2 class="panel-title">Documentos
+            {% if solicitacao.documentos_faltando %}<span class="badge-alert">{{ solicitacao.documentos_faltando|length }} pendente{{ solicitacao.documentos_faltando|length|pluralize }}</span>
+            {% elif solicitacao.documentos_exigidos %}<span class="badge-ok">Completos</span>{% endif %}</h2>
+          {% if solicitacao.link.e_rematricula and not solicitacao.documentos_pedidos %}<p class="small text-secondary mb-2">Rematrícula não exige documentos por padrão. Você pode pedir os que quiser abaixo.</p>{% endif %}
+          <ul class="list-unstyled mb-3">
+            {% for item in docs_situacao %}
+            <li class="py-1 border-bottom">
+              {% if item.enviado %}<i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i> <span class="visually-hidden">Enviado:</span>
+              {% else %}<i class="bi bi-x-circle-fill {% if item.exigido %}text-danger{% else %}text-secondary{% endif %}" aria-hidden="true"></i> <span class="visually-hidden">Não enviado:</span>{% endif %}
+              {{ item.rotulo }}{% if not item.enviado and not item.exigido %} <small class="text-secondary">(não exigido)</small>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
           {% for d in solicitacao.documentos.all %}
           <div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom">
-            <span>{{ d.get_tipo_display }} <small class="text-secondary">— {{ d.nome_original }} ({{ d.tamanho|filesizeformat }})</small></span>
+            <span>{{ d.titulo }} <small class="text-secondary">— {{ d.nome_original }} ({{ d.tamanho|filesizeformat }}, {{ d.enviado_em|date:"d/m H:i" }})</small></span>
             <a class="btn btn-outline-primary btn-sm" href="{% url 'pre_matricula_documento' d.pk %}" target="_blank" rel="noopener">Abrir</a>
           </div>
-          {% empty %}<p class="mb-1 text-secondary">Nenhum documento enviado ainda.</p>{% endfor %}
-          {% if solicitacao.documentos_faltando and solicitacao.status != "aprovada" %}
-          <p class="mt-2 mb-1"><strong>Faltam:</strong> {% for valor, rotulo in solicitacao.documentos_faltando %}{{ rotulo }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
-          <label class="form-label small mb-1" for="link-docs">Link para a família enviar o que falta (mande por WhatsApp):</label>
-          <div class="input-group"><input class="form-control" id="link-docs" readonly value="{{ request.scheme }}://{{ request.get_host }}{% url 'pre_matricula_pedido' solicitacao.link.token %}#documentos">
-            <button class="btn btn-primary copiar-link" type="button" data-link="{{ request.scheme }}://{{ request.get_host }}{% url 'pre_matricula_pedido' solicitacao.link.token %}#documentos">Copiar</button></div>
-          {% endif %}
+          {% empty %}<p class="mb-1 text-secondary">Nenhum arquivo enviado ainda.</p>{% endfor %}
+
+          <form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="acao" value="pedir_documentos">
+            <p class="mb-1"><strong>Pedir documentos à família</strong></p>
+            {% for item in docs_situacao %}{% if not item.enviado and not item.chave|slice:":6" == "outro:" %}
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="docs" value="{{ item.chave }}" id="doc-{{ item.chave }}"{% if item.exigido or not solicitacao.documentos_pedidos and not solicitacao.link.e_rematricula %} checked{% endif %}>
+              <label class="form-check-label" for="doc-{{ item.chave }}">{{ item.rotulo }}</label></div>
+            {% endif %}{% endfor %}
+            <label class="form-label small mt-2 mb-1" for="outros">Outros documentos (um por linha — ex.: laudo médico, declaração da escola anterior)</label>
+            <textarea class="form-control mb-2" id="outros" name="outros" rows="2" maxlength="900">{{ outros_pendentes }}</textarea>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-envelope" aria-hidden="true"></i> Enviar e-mail pedindo os documentos</button>
+              <button class="btn btn-outline-primary btn-sm" type="submit" name="enviar" value="link">Só registrar (vou mandar por WhatsApp)</button>
+            </div>
+            {% if not solicitacao.email %}<p class="form-text text-danger mb-0">A família não informou e-mail: use o link abaixo.</p>{% endif %}
+          </form>
+          <label class="form-label small mt-3 mb-1" for="link-docs">Link para a família enviar os documentos:</label>
+          <div class="input-group"><input class="form-control" id="link-docs" readonly value="{{ link_docs }}">
+            <button class="btn btn-outline-primary copiar-link" type="button" data-link="{{ link_docs }}">Copiar</button></div>
         </div>
         {% endif %}
       {% if somente_leitura %}
@@ -79,15 +103,13 @@
         <div class="panel mb-3" id="aceite">
           <h2 class="panel-title">Aceite do pedido</h2>
           {% if not solicitacao.aceita %}
-          <p class="mb-2">Ao aceitar, a vaga fica reservada{% if solicitacao.taxa_valor > 0 %} e a família recebe por e-mail o <strong>link para pagar a taxa (R$ {{ solicitacao.taxa_valor|floatformat:2 }})</strong>{% endif %}{% if solicitacao.documentos_faltando %}, junto com a lista dos documentos que faltam{% endif %}.</p>
-          <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="aceitar"><button class="btn btn-success" type="submit">Aceitar{% if solicitacao.taxa_valor > 0 %} e enviar link de pagamento{% endif %}</button></form>
+          <p class="mb-2">Ao aceitar, a vaga fica reservada{% if solicitacao.taxa_em_aberto %} e a família recebe por e-mail o <strong>link para pagar a taxa (R$ {{ solicitacao.taxa_valor|floatformat:2 }})</strong>{% endif %}{% if solicitacao.documentos_faltando %}, junto com a lista dos documentos que faltam{% endif %}.</p>
+          <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="aceitar"><button class="btn btn-success" type="submit">Aceitar{% if solicitacao.taxa_em_aberto %} e enviar link de pagamento{% endif %}</button></form>
           {% else %}
           <p class="mb-2"><span class="badge-ok">Aceito em {{ solicitacao.aceita_em|date:"d/m/Y H:i" }}</span></p>
           <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="acao" value="reenviar_aceite"><button class="btn btn-outline-primary btn-sm" type="submit">Reenviar e-mail de aceite</button></form>
           {% endif %}
-          {% if solicitacao.documentos_faltando %}
-          <form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="acao" value="cobrar_documentos"><button class="btn btn-outline-primary btn-sm" type="submit">Cobrar documentos por e-mail</button></form>
-          {% endif %}
+          {% if solicitacao.documentos_faltando %}<a class="btn btn-outline-primary btn-sm" href="#documentos">Cobrar documentos</a>{% endif %}
         </div>
         {% if solicitacao.taxa_valor > 0 or solicitacao.pagamento_status != "nao_exigido" %}
         <div class="panel mb-3">
@@ -97,7 +119,7 @@
             {% elif not solicitacao.aceita %}<span class="badge-alert">Será cobrada quando o pedido for aceito</span>
             {% elif solicitacao.reserva_ativa %}<span class="badge-alert">Aguardando pagamento</span> · vaga reservada até {{ solicitacao.reserva_expira_em|date:"d/m H:i" }}
             {% else %}<span class="badge-alert">Aguardando pagamento</span> · <strong>reserva vencida</strong> (a vaga já pode ter sido liberada){% endif %}</p>
-          {% if not solicitacao.aceita and solicitacao.taxa_valor > 0 and solicitacao.pagamento_status != "pago" %}
+          {% if not solicitacao.aceita and solicitacao.taxa_em_aberto %}
           <form method="post">{% csrf_token %}<input type="hidden" name="acao" value="dispensar_taxa"><button class="btn btn-outline-primary btn-sm" type="submit">Dispensar a taxa</button></form>
           {% elif solicitacao.pagamento_status == "pendente" %}
           <div class="d-flex flex-wrap gap-2">

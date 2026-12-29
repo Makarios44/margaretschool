@@ -38,6 +38,15 @@
             {% else %}<span class="badge text-bg-warning">Aguardando pagamento</span>{% endif %}</td>
         <td>{{ l.criado_em|date:"d/m/Y H:i" }}</td>
         <td class="text-end text-nowrap">
+          {% if l.status == "pago" and not l.solicitacao_id and not l.link_pre_matricula_id %}
+          <form method="post" action="{% url 'link_pagamento_pre_matricula' l.pk %}" class="d-flex flex-wrap gap-1 justify-content-end">{% csrf_token %}
+            <input class="form-control form-control-sm" style="max-width:210px" type="email" name="email" value="{{ l.pagador_email }}" placeholder="E-mail do responsável" aria-label="E-mail do responsável">
+            <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-person-plus" aria-hidden="true"></i> Gerar pré-matrícula</button>
+          </form>
+          {% elif l.url_pre_matricula and not l.solicitacao_id %}
+          <span class="badge text-bg-info">Pré-matrícula enviada</span>
+          <button class="btn btn-outline-primary btn-sm copiar-link" type="button" data-link="{{ l.url_pre_matricula }}">Copiar link da pré-matrícula</button>
+          {% endif %}
           {% if l.status == "aberto" %}
           <button class="btn btn-outline-primary btn-sm copiar-link" type="button" data-link="{{ url }}">Copiar link</button>
           <a class="btn btn-outline-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">Abrir</a>

@@ -168,3 +168,60 @@ class ReservaDeVagaTests(LinkDePreMatriculaTests):
         self.s.status = "rejeitada"
         self.s.save(update_fields=["status"])
         self.assertNotContains(self.client.get(reverse("link_pagamento_list")), self.s.protocolo)
+
+
+@override_settings(**MP)
+class PreMatriculaDaReservaPagaTests(TestCase):
+    """Reserva de vaga paga num link avulso → pré-matrícula enviada ao pai → tudo ligado ao mesmo pagamento."""
+
+    def setUp(self):
+        self.ano = AnoLetivo.objects.create(ano=2027, atual=True)
+        self.turma = Turma.objects.create(nome="Jardim I", ano_letivo=self.ano, turno="manha", vagas=3)
+        self.staff = get_user_model().objects.create_user("sec", password="x", is_staff=True)
+        self.pago = LinkPagamento.objects.create(
+            descricao="Taxa de reserva de vaga", valor=Decimal("280.00"), pagador_nome="Alexandre", pagador_email="alex@example.com",
+            status="pago", pago_em="2026-12-23T14:29:00-03:00", valor_pago=Decimal("280.00"), pago_forma="PIX")
+        self.client.force_login(self.staff)
+        mail.outbox.clear()
+
+    def gerar(self, **corpo):
+        return self.client.post(reverse("link_pagamento_pre_matricula", args=[self.pago.pk]), corpo, follow=True)
+
+    def test_gera_link_e_envia_email_ao_pai(self):
+        r = self.gerar()
+        self.pago.refresh_from_db()
+        pre = self.pago.link_pre_matricula
+        self.assertEqual((pre.valor_taxa, pre.ano_letivo), (Decimal("0.00"), self.ano))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["alex@example.com"])
+        self.assertIn(pre.token, mail.outbox[0].body)
+        self.assertContains(r, "Copiar link da pré-matrícula")
+        self.gerar()  # não duplica
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_nao_gera_para_link_nao_pago(self):
+        LinkPagamento.objects.filter(pk=self.pago.pk).update(status="aberto")
+        self.gerar()
+        self.pago.refresh_from_db()
+        self.assertIsNone(self.pago.link_pre_matricula)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_familia_preenche_e_a_reserva_paga_acompanha_o_pedido_ate_o_financeiro(self):
+        self.gerar()
+        self.pago.refresh_from_db()
+        self.client.logout()
+        pagina = self.client.get(reverse("pre_matricula_publica", args=[self.pago.link_pre_matricula.token]))
+        self.assertContains(pagina, "Recebemos o pagamento da reserva")
+        self.client.post(reverse("pre_matricula_publica", args=[self.pago.link_pre_matricula.token]), dados(self.turma))
+        s = SolicitacaoPreMatricula.objects.get()
+        self.assertEqual((s.pagamento_status, s.taxa_valor, s.pagamento_forma), ("pago", Decimal("280.00"), "mercadopago-pix"))
+        self.pago.refresh_from_db()
+        self.assertEqual(self.pago.solicitacao, s)
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("pre_matricula_analisar", args=[s.pk]))
+        self.assertNotContains(r, "enviar link de pagamento")
+        self.client.post(reverse("pre_matricula_analisar", args=[s.pk]), {
+            "turma": self.turma.pk, "mensalidade": "600", "taxa_matricula": "0", "dia_vencimento": "10", "tipo": "nova"})
+        c = Cobranca.objects.get(tipo=Cobranca.Tipo.TAXA_MATRICULA)
+        self.assertEqual((c.valor_pago, c.pagador_nome, c.descricao), (Decimal("280.00"), s.nome_responsavel, "Taxa de reserva de vaga"))
+        self.assertTrue(c.paga)

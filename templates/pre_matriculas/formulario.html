@@ -11,6 +11,7 @@
       {% if link.e_rematricula %}Confira os dados de <strong>{{ form.aluno.nome }}</strong> e atualize o que mudou.{% else %}Leva cerca de 5 minutos. Você pode fazer pelo celular.{% endif %}
     </p>
   </div>
+  {% if reserva_paga %}<div class="care-box mb-3" role="note"><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i> Recebemos o pagamento da reserva da vaga (<strong>R$ {{ reserva_paga.valor|floatformat:2 }}</strong>). Preencha os dados abaixo e envie os documentos para concluir a matrícula.</div>{% endif %}
   {% if taxa > 0 %}<div class="care-box mb-3" role="note"><i class="bi bi-info-circle" aria-hidden="true"></i> Taxa de matrícula: <strong>R$ {{ taxa|floatformat:2 }}</strong>, paga por PIX depois de enviar o pedido. A vaga fica reservada para você durante o pagamento.</div>{% endif %}
 
   <form method="post" id="matricula-form" enctype="multipart/form-data" novalidate data-chave="{{ link.token|slice:':12' }}">{% csrf_token %}

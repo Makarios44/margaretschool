@@ -314,6 +314,9 @@ class LinkPagamento(models.Model):
     pagador_nome = models.CharField("Nome de quem vai pagar", max_length=120, blank=True)
     pagador_email = models.EmailField("E-mail de quem vai pagar", blank=True)
     pagador_documento = models.CharField(max_length=18, blank=True)
+    # Link de pré-matrícula gerado a partir desta reserva paga (a família preenche os dados e envia os documentos)
+    link_pre_matricula = models.OneToOneField("pre_matriculas.LinkPreMatricula", null=True, blank=True,
+                                              on_delete=models.SET_NULL, related_name="reserva_paga")
     # Pedido de pré-matrícula cuja taxa este link paga
     solicitacao = models.ForeignKey("pre_matriculas.SolicitacaoPreMatricula", null=True, blank=True,
                                     on_delete=models.SET_NULL, related_name="links_pagamento")

@@ -496,7 +496,10 @@ def link_pagamento_list(request):
     else:
         form = LinkPagamentoForm()
     itens = [(l, request.build_absolute_uri(reverse("link_pagamento_publico", args=[l.token])))
-             for l in LinkPagamento.objects.all()[:100]]
+             for l in LinkPagamento.objects.select_related("solicitacao", "link_pre_matricula")[:100]]
+    for l, _ in itens:
+        l.url_pre_matricula = (request.build_absolute_uri(reverse("pre_matricula_publica", args=[l.link_pre_matricula.token]))
+                               if l.link_pre_matricula_id else "")
     return render(request, "financeiro/links_pagamento.html", {
         "form": form, "links": itens, "mp_configurado": mercadopago.configurado(), "aba": "links"})
 
@@ -682,3 +685,45 @@ def financeiro_zerar(request):
                                       f"e {contagem['links']} links de pagamento apagados.")
             return redirect("financeiro_painel")
     return render(request, "financeiro/zerar.html", {"n": contagem, "frase": CONFIRMACAO_ZERAR, "aba": ""})
+
+
+@staff_required
+@require_POST
+def link_pagamento_pre_matricula(request, pk):
+    """Reserva de vaga já paga: gera o link da pré-matrícula e manda ao responsável (dados + documentos num só envio)."""
+    from datetime import timedelta
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+    from matriculas.models import AnoLetivo
+    from pre_matriculas.avisos import enviar_pre_matricula_reserva
+    from pre_matriculas.models import LinkPreMatricula
+    pago = get_object_or_404(LinkPagamento, pk=pk)
+    if pago.status != LinkPagamento.Status.PAGO:
+        messages.error(request, "Só dá para gerar a pré-matrícula depois que a reserva for paga.")
+    elif pago.solicitacao_id or pago.link_pre_matricula_id:
+        messages.info(request, "Este pagamento já está ligado a uma pré-matrícula.")
+    else:
+        ano = AnoLetivo.objects.filter(atual=True).first() or AnoLetivo.objects.order_by("-ano").first()
+        email = request.POST.get("email", "").strip() or pago.pagador_email
+        try:
+            if email:
+                validate_email(email)
+        except ValidationError:
+            messages.error(request, "E-mail inválido.")
+            return redirect("link_pagamento_list")
+        if ano is None:
+            messages.error(request, "Cadastre um ano letivo antes de gerar a pré-matrícula.")
+            return redirect("link_pagamento_list")
+        pre = LinkPreMatricula.objects.create(
+            ano_letivo=ano, criado_por=request.user, expira_em=timezone.now() + timedelta(days=30),
+            valor_taxa=0, observacoes_internas=f"Reserva paga: {pago.descricao}"[:250])
+        pago.link_pre_matricula = pre
+        pago.save(update_fields=["link_pre_matricula"])
+        url = request.build_absolute_uri(reverse("pre_matricula_publica", args=[pre.token]))
+        if email:
+            enviar_pre_matricula_reserva(pago.pagador_nome, email, pago.valor_pago or pago.valor, url,
+                                         timezone.localtime(pre.expira_em).strftime("%d/%m/%Y"))
+            messages.success(request, f"Pré-matrícula enviada para {email}. Quando a família preencher, o pedido aparece em Pré-matrículas já com a reserva paga.")
+        else:
+            messages.warning(request, "Link gerado, mas não há e-mail: copie o endereço na lista e envie por WhatsApp.")
+    return redirect("link_pagamento_list")

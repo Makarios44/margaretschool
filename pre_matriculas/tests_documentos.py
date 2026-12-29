@@ -149,7 +149,7 @@ class DocumentosTests(TestCase):
         self.client.force_login(self.staff)
         r = self.client.get(reverse("pre_matricula_analisar", args=[s.pk]))
         self.assertContains(r, "3 pendentes")
-        self.assertContains(r, "Link para a família enviar o que falta")
+        self.assertContains(r, "Link para a família enviar os documentos")
         arq = self.client.get(reverse("pre_matricula_documento", args=[d.pk]))
         self.assertEqual(arq.status_code, 200)
         self.assertEqual(arq["Content-Type"], "application/pdf")

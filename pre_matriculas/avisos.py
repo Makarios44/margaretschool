@@ -34,12 +34,13 @@ def notificar_solicitacao(request, solicitacao):
 
 
 def _docs(solicitacao):
-    if solicitacao.link.e_rematricula:
+    exigidos = solicitacao.documentos_exigidos
+    if not exigidos:
         return "não se aplica (rematrícula)"
     faltando = solicitacao.documentos_faltando
     if not faltando:
         return "completos"
-    return f"{4 - len(faltando)} de 4 enviados — faltam: " + "; ".join(r for _, r in faltando)
+    return f"{len(exigidos) - len(faltando)} de {len(exigidos)} enviados — faltam: " + "; ".join(r for _, r in faltando)
 
 
 def _taxa(solicitacao):
@@ -86,7 +87,7 @@ def confirmar_para_familia(solicitacao, request=None):
     escola = settings.ESCOLA["nome"]
     tipo = "rematrícula" if solicitacao.link.e_rematricula else "matrícula"
     docs_txt, docs_html = _bloco_documentos(solicitacao, request)
-    if solicitacao.taxa_valor and solicitacao.taxa_valor > 0:
+    if solicitacao.taxa_em_aberto:
         taxa_txt = (f"\nA escola vai analisar o pedido. Se for aceito, você receberá por e-mail o link para pagar a taxa de "
                     f"matrícula ({_valor(solicitacao)}) e garantir a vaga.\n")
         taxa_html = (f"<p>A escola vai analisar o pedido. Se for aceito, você receberá por e-mail o link para pagar a "
@@ -201,3 +202,23 @@ def avisar_documentos_recebidos(solicitacao, request):
            f"A família de {solicitacao.nome_crianca} enviou documentos.\nSituação: {situacao}\n\nAbrir o pedido: {url}\n\n{escola}",
            f'<p>A família de <strong>{_e(solicitacao.nome_crianca)}</strong> enviou documentos.</p>'
            f'<p>Situação: {_e(situacao)}</p><p><a href="{url}">Abrir o pedido</a></p><p style="color:#666">{_e(escola)}</p>')
+
+
+def enviar_pre_matricula_reserva(nome, email, valor, url, prazo):
+    """Depois de pagar a reserva da vaga, a família recebe o link para preencher a pré-matrícula e enviar os documentos."""
+    escola = settings.ESCOLA["nome"]
+    primeiro = (nome or "").split()[0] if nome else "família"
+    valor_txt = f"R$ {valor:.2f}".replace(".", ",")
+    texto = (f"Olá, {primeiro}!\n\nRecebemos o pagamento da reserva da vaga ({valor_txt}). Obrigado!\n\n"
+             f"Para concluir a matrícula, preencha os dados da criança e envie os documentos (certidão de nascimento, "
+             f"cartão de vacina, RG e CPF do responsável e comprovante de residência) em um só envio:\n{url}\n\n"
+             f"O link vale até {prazo}.\nDúvidas? Fale com a escola: {settings.ESCOLA['telefone']}\n\n{escola}")
+    html = (f"<p>Olá, <strong>{_e(primeiro)}</strong>!</p>"
+            f"<p>Recebemos o pagamento da <strong>reserva da vaga ({valor_txt})</strong>. Obrigado!</p>"
+            f"<p>Para concluir a matrícula, preencha os dados da criança e envie os documentos (certidão de nascimento, "
+            f"cartão de vacina, RG e CPF do responsável e comprovante de residência) <strong>em um só envio</strong>.</p>"
+            f'<p><a href="{url}" style="background:#01C058;color:#fff;padding:12px 20px;border-radius:10px;'
+            f'text-decoration:none;font-weight:bold">Preencher a pré-matrícula</a></p>'
+            f"<p>O link vale até {prazo}.</p>"
+            f'<p>Dúvidas? Fale com a escola: {_e(settings.ESCOLA["telefone"])}</p><p style="color:#666">{_e(escola)}</p>')
+    avisar([email], f"Reserva paga: conclua a matrícula – {escola}", texto, html)

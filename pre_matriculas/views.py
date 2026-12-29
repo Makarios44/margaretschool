@@ -185,11 +185,18 @@ def pedido_publico(request, token):
 
 
 def _contexto_documentos(solicitacao, docs_form=None):
+    form = docs_form or DocumentosForm(solicitacao=solicitacao)
+    faltando = solicitacao.documentos_faltando
+    # Sem pedido da secretaria, só a matrícula nova em andamento recebe documentos; com pedido, vale até depois da aprovação.
+    aceita = solicitacao.status != Status.REJEITADA and (
+        bool(solicitacao.documentos_pedidos)
+        or (not solicitacao.link.e_rematricula and solicitacao.status in (Status.RECEBIDA, Status.EM_ANALISE)))
     return {
-        "faltando": solicitacao.documentos_faltando,
+        "faltando": faltando,
+        "campos_docs": [c for c in (form.campo_de(chave) for chave, _ in faltando) if c is not None],
         "documentos": solicitacao.documentos.all(),
-        "docs_form": docs_form or DocumentosForm(),
-        "aceita_documentos": not solicitacao.link.e_rematricula and solicitacao.status in (Status.RECEBIDA, Status.EM_ANALISE),
+        "docs_form": form,
+        "aceita_documentos": aceita,
     }
 
 
@@ -198,7 +205,7 @@ def enviar_documentos(request, token):
     """A família envia (ou completa) os documentos depois de ter feito o pedido."""
     link = get_object_or_404(LinkPreMatricula, token=token)
     solicitacao = get_object_or_404(SolicitacaoPreMatricula.objects.select_related("link__ano_letivo", "turma_desejada"), link=link)
-    contexto = _contexto_documentos(solicitacao, DocumentosForm(request.POST, request.FILES))
+    contexto = _contexto_documentos(solicitacao, DocumentosForm(request.POST, request.FILES, solicitacao=solicitacao))
     if not contexto["aceita_documentos"]:
         return redirect("pre_matricula_pedido", token=token)
     form = contexto["docs_form"]
@@ -229,6 +236,12 @@ def documento_arquivo(request, pk):
 def _preparar_cobranca(solicitacao, link):
     """Só registra a taxa prevista. A cobrança acontece depois que a escola analisa e aceita o pedido."""
     solicitacao.taxa_valor = link.taxa_efetiva
+    reserva = getattr(link, "reserva_paga", None)  # link gerado a partir de uma reserva de vaga já paga
+    if reserva is not None and reserva.status == "pago":
+        solicitacao.taxa_valor = reserva.valor_pago or reserva.valor
+        solicitacao.pagamento_status = SolicitacaoPreMatricula.Pagamento.PAGO
+        solicitacao.pago_em = reserva.pago_em or timezone.now()
+        solicitacao.pagamento_forma = "mercadopago-cartao" if "cartão" in reserva.pago_forma else "mercadopago-pix"
 
 
 @require_http_methods(["GET", "POST"])
@@ -260,6 +273,10 @@ def formulario_publico(request, token):
                         solicitacao.link = link
                         _preparar_cobranca(solicitacao, link)
                         solicitacao.save()
+                        reserva = getattr(link, "reserva_paga", None)
+                        if reserva is not None:
+                            reserva.solicitacao = solicitacao
+                            reserva.save(update_fields=["solicitacao"])
                         link.usado_em = timezone.now()
                         link.save(update_fields=["usado_em"])
                         if docs is not None:
@@ -281,7 +298,8 @@ def formulario_publico(request, token):
         form = SolicitacaoPreMatriculaForm(**opcoes, initial=inicial)
         docs = DocumentosForm() if aluno is None else None
     return render(request, "pre_matriculas/formulario.html", {
-        "form": form, "docs": docs, "link": link, "taxa": link.taxa_efetiva})
+        "form": form, "docs": docs, "link": link, "taxa": link.taxa_efetiva,
+        "reserva_paga": getattr(link, "reserva_paga", None)})
 
 
 # ---------- análise (equipe) ----------
@@ -451,6 +469,42 @@ def _reabrir_reserva(request, solicitacao):
     return True
 
 
+MAXIMO_DOCUMENTOS_EXTRAS = 10
+
+
+def _contexto_painel_documentos(request, solicitacao):
+    return {"docs_situacao": solicitacao.documentos_situacao,
+            "outros_pendentes": "\n".join(r for c, r in solicitacao.documentos_faltando if c.startswith("outro:")),
+            "link_docs": request.build_absolute_uri(reverse("pre_matricula_pedido", args=[solicitacao.link.token])) + "#documentos"}
+
+
+def _pedir_documentos(request, solicitacao):
+    """A secretaria escolhe quais documentos quer (os padrão que faltam e/ou outros, um por linha) e a família recebe o e-mail."""
+    validos = {v for v, _ in DocumentoPreMatricula.Tipo.choices if v != DocumentoPreMatricula.Tipo.OUTRO}
+    chaves = [c for c in request.POST.getlist("docs") if c in validos and not solicitacao.documento_enviado(c)]
+    extras = []
+    for linha in request.POST.get("outros", "").splitlines():
+        nome = " ".join(linha.split())[:80]
+        chave = f"outro:{nome}"
+        if nome and chave not in extras and not solicitacao.documento_enviado(chave):
+            extras.append(chave)
+    if len(extras) > MAXIMO_DOCUMENTOS_EXTRAS:
+        messages.error(request, f"Peça no máximo {MAXIMO_DOCUMENTOS_EXTRAS} documentos extras de uma vez.")
+        return
+    if not chaves and not extras:
+        messages.error(request, "Marque pelo menos um documento que falta ou escreva o nome de outro documento.")
+        return
+    solicitacao.documentos_pedidos = chaves + extras
+    solicitacao.save(update_fields=["documentos_pedidos"])
+    if request.POST.get("enviar") == "link":
+        messages.success(request, "Pedido de documentos registrado. Copie o link e envie para a família por WhatsApp.")
+    elif solicitacao.email:
+        cobrar_documentos(solicitacao, request)
+        messages.success(request, f"E-mail pedindo {len(chaves) + len(extras)} documento(s) enviado para {solicitacao.email}.")
+    else:
+        messages.warning(request, "Pedido registrado, mas a família não informou e-mail. Copie o link e envie por WhatsApp.")
+
+
 @staff_required
 @require_http_methods(["GET", "POST"])
 def analisar_solicitacao(request, pk):
@@ -459,8 +513,13 @@ def analisar_solicitacao(request, pk):
             "link__ano_letivo", "turma_desejada", "aluno_criado", "matricula_criada"), pk=pk)
     ano = solicitacao.link.ano_letivo
 
+    if request.method == "POST" and request.POST.get("acao") == "pedir_documentos" and solicitacao.status != Status.REJEITADA:
+        _pedir_documentos(request, solicitacao)
+        return redirect(f"{reverse('pre_matricula_analisar', args=[pk])}#documentos")
+
     if solicitacao.status == Status.APROVADA:  # só leitura, com atalhos para o que foi criado
-        return render(request, "pre_matriculas/analisar.html", {"solicitacao": solicitacao, "somente_leitura": True})
+        return render(request, "pre_matriculas/analisar.html", {
+            "solicitacao": solicitacao, "somente_leitura": True, **_contexto_painel_documentos(request, solicitacao)})
 
     acao = request.POST.get("acao") if request.method == "POST" else None
     if acao == "em_analise":
@@ -574,6 +633,6 @@ def analisar_solicitacao(request, pk):
     link_pag = solicitacao.links_pagamento.filter(status="aberto").first() if solicitacao.taxa_em_aberto else None
     return render(request, "pre_matriculas/analisar.html", {
         "solicitacao": solicitacao, "form": form, "existente": existente, "somente_leitura": False,
-        "rematricula": rematricula, "link_pagamento": link_pag,
+        "rematricula": rematricula, "link_pagamento": link_pag, **_contexto_painel_documentos(request, solicitacao),
         "link_pagamento_url": request.build_absolute_uri(reverse("link_pagamento_publico", args=[link_pag.token])) if link_pag else "",
     })

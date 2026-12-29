@@ -12,6 +12,7 @@ urlpatterns = [
     path("despesas/<int:pk>/excluir/", views.despesa_excluir, name="despesa_delete"),
     path("nova/", views.cobranca_form, name="cobranca_create"),
     path("links/", views.link_pagamento_list, name="link_pagamento_list"),
+    path("links/<int:pk>/pre-matricula/", views.link_pagamento_pre_matricula, name="link_pagamento_pre_matricula"),
     path("links/<int:pk>/cancelar/", views.link_pagamento_cancelar, name="link_pagamento_cancelar"),
     path("enviar-links/", views.mensalidades_enviar_links, name="mensalidades_enviar_links"),
     path("carne/gerar/<int:matricula_pk>/", views.carne_gerar, name="carne_gerar"),

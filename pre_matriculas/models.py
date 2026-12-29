@@ -113,6 +113,8 @@ class SolicitacaoPreMatricula(models.Model):
         PAGO = "pago", "Pago"
 
     link = models.OneToOneField(LinkPreMatricula, on_delete=models.PROTECT, related_name="solicitacao")
+    # Documentos que a secretaria pediu à família (chaves: "certidao"... ou "outro:Rótulo"). Vazio = o padrão.
+    documentos_pedidos = models.JSONField(default=list, blank=True)
     taxa_valor = models.DecimalField("Taxa de matrícula (R$)", max_digits=8, decimal_places=2, default=0)
     pagamento_status = models.CharField(max_length=12, choices=Pagamento.choices, default=Pagamento.NAO_EXIGIDO)
     pago_em = models.DateTimeField(null=True, blank=True)
@@ -177,12 +179,36 @@ class SolicitacaoPreMatricula(models.Model):
         return bool(self.taxa_valor and self.taxa_valor > 0 and self.pagamento_status != self.Pagamento.PAGO)
 
     @property
+    def documentos_exigidos(self):
+        """[(chave, rótulo)] do que a escola exige deste pedido.
+
+        Sem pedido específico da secretaria: os 4 documentos da matrícula nova (rematrícula não exige nenhum).
+        Com `documentos_pedidos`: exatamente o que a secretaria marcou, mais os documentos extras ("outro:Rótulo").
+        """
+        padrao = [(v, r) for v, r in DocumentoPreMatricula.Tipo.choices if v != DocumentoPreMatricula.Tipo.OUTRO]
+        if not self.documentos_pedidos:
+            return [] if self.link.e_rematricula else padrao
+        nomes = dict(padrao)
+        return [(c, nomes[c] if c in nomes else c.split(":", 1)[1]) for c in self.documentos_pedidos
+                if c in nomes or c.startswith("outro:")]
+
+    def documento_enviado(self, chave):
+        if chave.startswith("outro:"):
+            return self.documentos.filter(tipo=DocumentoPreMatricula.Tipo.OUTRO, rotulo=chave.split(":", 1)[1]).exists()
+        return self.documentos.filter(tipo=chave).exists()
+
+    @property
     def documentos_faltando(self):
-        """Tipos de documento obrigatórios que ainda não foram enviados (só para matrícula nova)."""
-        if self.link.e_rematricula:
-            return []
-        enviados = set(self.documentos.values_list("tipo", flat=True))
-        return [(valor, rotulo) for valor, rotulo in DocumentoPreMatricula.Tipo.choices if valor not in enviados]
+        """Documentos exigidos que ainda não foram enviados, como [(chave, rótulo)]."""
+        return [(c, r) for c, r in self.documentos_exigidos if not self.documento_enviado(c)]
+
+    @property
+    def documentos_situacao(self):
+        """Para a tela da secretaria: os 4 documentos padrão e os extras, cada um com enviado/exigido."""
+        exigidos = {c for c, _ in self.documentos_exigidos}
+        itens = [(v, r) for v, r in DocumentoPreMatricula.Tipo.choices if v != DocumentoPreMatricula.Tipo.OUTRO]
+        itens += [(c, c.split(":", 1)[1]) for c in self.documentos_pedidos if c.startswith("outro:")]
+        return [{"chave": c, "rotulo": r, "enviado": self.documento_enviado(c), "exigido": c in exigidos} for c, r in itens]
 
     @property
     def documentos_completos(self):
@@ -216,9 +242,11 @@ class DocumentoPreMatricula(models.Model):
         VACINA = "vacina", "Cartão de vacina"
         RESPONSAVEL = "responsavel", "RG e CPF do responsável"
         RESIDENCIA = "residencia", "Comprovante de residência"
+        OUTRO = "outro", "Outro documento"
 
     solicitacao = models.ForeignKey(SolicitacaoPreMatricula, on_delete=models.CASCADE, related_name="documentos")
     tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    rotulo = models.CharField(max_length=80, blank=True)  # nome do documento quando o tipo é "outro"
     arquivo = models.FileField(upload_to=caminho_documento, storage=armazenamento_privado, max_length=150)
     nome_original = models.CharField(max_length=150)
     content_type = models.CharField(max_length=40)
@@ -228,5 +256,9 @@ class DocumentoPreMatricula(models.Model):
     class Meta:
         ordering = ["tipo", "enviado_em"]
 
+    @property
+    def titulo(self):
+        return self.rotulo if self.tipo == self.Tipo.OUTRO and self.rotulo else self.get_tipo_display()
+
     def __str__(self):
-        return f"{self.get_tipo_display()} — {self.nome_original}"
+        return f"{self.titulo} — {self.nome_original}"
